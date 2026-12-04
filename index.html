@@ -1,0 +1,3534 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>별밤24: 심야 편의점 진상 판별기</title>
+    <meta
+      name="description"
+      content="서류와 물품 속 모순을 찾아 진상 손님을 거절하고 시급을 올리는 단일 index.html 심야 편의점 추리 웹 게임"
+    />
+    <meta property="og:title" content="별밤24: 심야 편의점 진상 판별기" />
+    <meta
+      property="og:description"
+      content="서류와 물품 속 모순을 찾아 진상 손님을 거절하고 시급을 올리는 단일 index.html 심야 편의점 추리 웹 게임"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- CDN 폰트만 사용 (오프라인/로컬 환경에서도 시스템 폰트로 자연스럽게 대체됨) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=JetBrains+Mono:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css"
+    />
+
+    <style>
+      /* =====================================================================
+         [디자인 토큰] 60-30-10 심야 편의점 다크 테마
+         - 60% 주 배경: 심야 네이비 슬레이트 (#0b1120)
+         - 30% 구조 표면: 카운터 패널 (#162033) & 검사대 종이 서류 (#faf7f0)
+         - 10% 강조 색상: 승인 민트 (#10b981) · 거절 레드 (#ef4444) · 시급 앰버 (#f59e0b)
+         ===================================================================== */
+      :root {
+        --bg-night: #0b1120;
+        --bg-surface: #162033;
+        --bg-surface-alt: #1d293f;
+        --border-subtle: rgba(148, 163, 184, 0.18);
+        --border-strong: rgba(148, 163, 184, 0.32);
+
+        --paper-bg: #faf7f0;
+        --paper-surface: #ffffff;
+        --paper-border: #d6cfc2;
+        --paper-ink: #1e293b;
+        --paper-muted: #64748b;
+
+        --text-primary: #f1f5f9;
+        --text-secondary: #94a3b8;
+        --text-muted: #64748b;
+
+        --accent-approve: #10b981;
+        --accent-approve-dark: #059669;
+        --accent-reject: #ef4444;
+        --accent-reject-dark: #dc2626;
+        --accent-wage: #f59e0b;
+        --accent-neon: #38bdf8;
+
+        --font-display: 'Do Hyeon', 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+        --font-body: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+        --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+        --radius-lg: 14px;
+        --radius-md: 10px;
+        --radius-sm: 6px;
+        --ease-snap: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100vh;
+        background-color: var(--bg-night);
+        background-image:
+          radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.08), transparent 36%),
+          radial-gradient(circle at 82% 85%, rgba(16, 185, 129, 0.06), transparent 40%);
+        color: var(--text-primary);
+        font-family: var(--font-body);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      button {
+        font-family: inherit;
+        cursor: pointer;
+        border: none;
+        background: none;
+        color: inherit;
+      }
+
+      button:focus-visible,
+      [tabindex]:focus-visible {
+        outline: 2px solid var(--accent-neon);
+        outline-offset: 2px;
+      }
+
+      .tabular {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* 정답·오답 화면 테두리 빛 오버레이 */
+      .screen-edge-glow {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 35;
+        opacity: 0;
+        transition: opacity 0.16s ease-out;
+      }
+
+      .screen-edge-glow.glow-correct {
+        opacity: 1;
+        box-shadow:
+          inset 0 0 54px 10px rgba(16, 185, 129, 0.65),
+          inset 0 0 130px rgba(16, 185, 129, 0.24);
+      }
+
+      .screen-edge-glow.glow-wrong {
+        opacity: 1;
+        box-shadow:
+          inset 0 0 58px 12px rgba(239, 68, 68, 0.72),
+          inset 0 0 140px rgba(239, 68, 68, 0.28);
+      }
+
+      /* =====================================================================
+         [전체 레이아웃 & 상단 HUD]
+         ===================================================================== */
+      .app-shell {
+        max-width: 1240px;
+        margin: 0 auto;
+        padding: 10px 18px 12px;
+        height: 100vh;
+        max-height: 100vh;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .hud-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 16px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        flex-shrink: 0;
+      }
+
+      .brand-lockup {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .brand-title {
+        font-family: var(--font-display);
+        font-size: 1.22rem;
+        letter-spacing: 0.02em;
+        color: var(--text-primary);
+        margin: 0;
+      }
+
+      .brand-sub {
+        font-size: 0.78rem;
+        color: var(--text-secondary);
+      }
+
+      .hud-metrics {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+
+      .metric-item {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 68px;
+      }
+
+      .metric-label {
+        font-size: 0.68rem;
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+
+      .metric-value {
+        font-size: 0.94rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        white-space: nowrap;
+      }
+
+      .metric-value.wage {
+        color: var(--accent-wage);
+      }
+
+      .metric-value.danger {
+        color: var(--accent-reject);
+      }
+
+      .metric-value.safe {
+        color: var(--accent-approve);
+      }
+
+      .hud-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .btn-util {
+        min-height: 36px;
+        padding: 6px 12px;
+        border-radius: var(--radius-sm);
+        background: var(--bg-surface-alt);
+        border: 1px solid var(--border-subtle);
+        color: var(--text-primary);
+        font-size: 0.8rem;
+        font-weight: 600;
+        white-space: nowrap;
+        transition: background 0.16s var(--ease-snap), border-color 0.16s var(--ease-snap);
+      }
+
+      .btn-util:hover {
+        background: #263550;
+        border-color: var(--border-strong);
+      }
+
+      .btn-util.is-muted {
+        color: var(--text-secondary);
+        border-color: rgba(239, 68, 68, 0.38);
+        background: rgba(239, 68, 68, 0.08);
+      }
+
+      /* 상단 오늘의 근무 규칙 & 손님 제한 시간 바 */
+      .top-rules-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 6px 14px;
+        background: var(--bg-surface-alt);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        font-size: 0.8rem;
+        flex-shrink: 0;
+      }
+
+      .top-rules-text {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        color: var(--text-secondary);
+      }
+
+      .top-rules-title {
+        font-weight: 700;
+        color: var(--accent-neon);
+        white-space: nowrap;
+      }
+
+      .top-customer-timer {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+      }
+
+      .customer-timer-track {
+        width: 112px;
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(11, 17, 32, 0.8);
+        border: 1px solid var(--border-subtle);
+        overflow: hidden;
+      }
+
+      .customer-timer-fill {
+        height: 100%;
+        width: 100%;
+        background: var(--accent-approve);
+        transition: width 0.25s linear, background-color 0.2s ease;
+      }
+
+      .customer-timer-fill.warn {
+        background: var(--accent-wage);
+      }
+
+      .customer-timer-fill.danger {
+        background: var(--accent-reject);
+      }
+
+      /* =====================================================================
+         [화면 전환 뷰]
+         ===================================================================== */
+      .view-hidden {
+        display: none !important;
+      }
+
+      /* 타이틀 화면 */
+      .title-screen {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 16px;
+        align-items: stretch;
+        padding: 4px 0;
+      }
+
+      .title-hero {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        padding: 20px 24px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 12px;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .store-sign {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 0.8rem;
+        color: var(--accent-neon);
+        font-weight: 600;
+      }
+
+      .hero-heading {
+        font-family: var(--font-display);
+        font-size: clamp(1.6rem, 2.7vw, 2.35rem);
+        line-height: 1.16;
+        margin: 4px 0 8px;
+        text-wrap: balance;
+      }
+
+      .hero-desc {
+        color: var(--text-secondary);
+        font-size: 0.88rem;
+        max-width: 56ch;
+        margin: 0;
+      }
+
+      .stage-roadmap {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .roadmap-cell {
+        background: rgba(11, 17, 32, 0.45);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        padding: 10px 12px;
+      }
+
+      .roadmap-step {
+        font-size: 0.72rem;
+        color: var(--accent-wage);
+        font-weight: 700;
+        margin-bottom: 3px;
+      }
+
+      .roadmap-title {
+        font-size: 0.85rem;
+        font-weight: 700;
+        margin-bottom: 3px;
+      }
+
+      .roadmap-copy {
+        font-size: 0.74rem;
+        color: var(--text-secondary);
+        margin: 0;
+        line-height: 1.38;
+      }
+
+      .hero-cta-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .btn-primary {
+        min-height: 44px;
+        padding: 10px 22px;
+        border-radius: var(--radius-md);
+        background: var(--accent-approve);
+        color: #042f2e;
+        font-size: 0.95rem;
+        font-weight: 800;
+        white-space: nowrap;
+        transition: transform 0.14s var(--ease-snap), background 0.14s var(--ease-snap);
+      }
+
+      .btn-primary:hover {
+        background: #34d399;
+        transform: translateY(-1px);
+      }
+
+      .btn-primary:active {
+        transform: translateY(1px);
+      }
+
+      .title-sidebar {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 0;
+      }
+
+      .panel-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        padding: 14px 18px;
+      }
+
+      .panel-title {
+        font-size: 0.92rem;
+        font-weight: 700;
+        margin: 0 0 8px;
+        color: var(--text-primary);
+      }
+
+      .rule-list {
+        margin: 0;
+        padding-left: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        color: var(--text-secondary);
+        font-size: 0.8rem;
+        line-height: 1.38;
+      }
+
+      .rule-list strong {
+        color: var(--text-primary);
+      }
+
+      .record-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+      }
+
+      .record-box {
+        padding: 9px 11px;
+        border-radius: var(--radius-md);
+        background: rgba(11, 17, 32, 0.48);
+        border: 1px solid var(--border-subtle);
+      }
+
+      .record-box .label {
+        font-size: 0.7rem;
+        color: var(--text-secondary);
+      }
+
+      .record-box .val {
+        font-size: 1rem;
+        font-weight: 700;
+        margin-top: 2px;
+      }
+
+      /* =====================================================================
+         [플레이 화면: 2열 카운터 & 서류 검사대]
+         ===================================================================== */
+      .play-workspace {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        gap: 14px;
+        align-items: stretch;
+      }
+
+      .play-workspace.shake {
+        animation: counter-shake 0.34s var(--ease-snap);
+      }
+
+      @keyframes counter-shake {
+        0%, 100% { transform: translateX(0); }
+        20% { transform: translateX(-7px); }
+        45% { transform: translateX(6px); }
+        70% { transform: translateX(-4px); }
+      }
+
+      /* 좌측: 카운터 & 손님 & 장바구니 */
+      .counter-stage {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        padding: 12px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-height: 0;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .counter-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 0.8rem;
+        color: var(--text-secondary);
+        flex-shrink: 0;
+      }
+
+      .trust-bar {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 600;
+        color: var(--text-primary);
+      }
+
+      .store-window {
+        position: relative;
+        border-radius: var(--radius-md);
+        background: linear-gradient(180deg, #070d19 0%, #101b31 68%, #1f2937 68%, #1a2436 100%);
+        border: 1px solid var(--border-subtle);
+        padding: 12px 14px 0;
+        flex: 1 1 auto;
+        min-height: 150px;
+        max-height: 230px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        gap: 14px;
+        overflow: hidden;
+      }
+
+      .window-backdrop-svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        opacity: 0.88;
+      }
+
+      .customer-slot {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        animation: customer-enter 0.24s var(--ease-snap);
+      }
+
+      @keyframes customer-enter {
+        from {
+          opacity: 0;
+          transform: translateY(14px) scale(0.97);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      .speech-bubble {
+        position: relative;
+        z-index: 2;
+        align-self: center;
+        margin-bottom: 12px;
+        max-width: 280px;
+        background: #f8fafc;
+        color: #0f172a;
+        padding: 10px 13px;
+        border-radius: 12px;
+        font-size: 0.87rem;
+        font-weight: 600;
+        line-height: 1.4;
+        box-shadow: 0 10px 25px rgba(2, 6, 23, 0.35);
+      }
+
+      .speech-speaker {
+        display: block;
+        font-size: 0.7rem;
+        color: #475569;
+        font-weight: 700;
+        margin-bottom: 3px;
+      }
+
+      /* 계산대 바구니 */
+      .basket-section {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .section-kicker {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 0.8rem;
+        color: var(--text-secondary);
+        font-weight: 600;
+      }
+
+      .basket-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .item-card {
+        background: var(--bg-surface-alt);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        padding: 8px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .item-card.restricted {
+        border-color: rgba(245, 158, 11, 0.45);
+      }
+
+      .item-card.expired-item {
+        border-color: rgba(239, 68, 68, 0.55);
+      }
+
+      .item-top {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .item-emoji {
+        font-size: 1.3rem;
+        line-height: 1;
+      }
+
+      .item-name {
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+
+      .item-meta {
+        font-size: 0.72rem;
+        color: var(--text-secondary);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+
+      .item-note-warn {
+        color: #fbbf24;
+        font-weight: 600;
+      }
+
+      .item-note-danger {
+        color: #fca5a5;
+        font-weight: 700;
+      }
+
+      .barcode-strip {
+        height: 10px;
+        margin-top: 2px;
+        border-radius: 2px;
+        opacity: 0.45;
+        background: repeating-linear-gradient(
+          90deg,
+          #cbd5e1 0px,
+          #cbd5e1 2px,
+          transparent 2px,
+          transparent 4px,
+          #cbd5e1 4px,
+          #cbd5e1 5px,
+          transparent 5px,
+          transparent 8px
+        );
+      }
+
+      /* 우측: 서류 검사대 */
+      .desk-stage {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        padding: 12px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-height: 0;
+        position: relative;
+      }
+
+      .rules-cheat {
+        background: rgba(11, 17, 32, 0.55);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        padding: 8px 12px;
+        font-size: 0.76rem;
+        line-height: 1.38;
+        color: var(--text-secondary);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        flex-shrink: 0;
+      }
+
+      .rules-cheat strong {
+        color: var(--text-primary);
+      }
+
+      .documents-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+      }
+
+      /* 서류 확대 가능 인터랙션 & 어두운 이미지 대체 카드 */
+      .doc-zoomable {
+        cursor: zoom-in;
+        transition: transform 0.16s var(--ease-snap), box-shadow 0.16s var(--ease-snap), border-color 0.16s var(--ease-snap);
+      }
+
+      .doc-zoomable:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 26px rgba(2, 6, 23, 0.4);
+        border-color: var(--accent-neon);
+      }
+
+      .zoom-cue {
+        font-size: 0.72rem;
+        color: #0284c7;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .asset-slot {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .asset-img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        border-radius: inherit;
+      }
+
+      .customer-asset-box {
+        width: clamp(122px, 18vh, 148px);
+        height: clamp(126px, 19vh, 152px);
+        border-radius: var(--radius-md);
+        overflow: hidden;
+      }
+
+      .dark-asset-card {
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(180deg, #0b1324 0%, #111c33 100%);
+        border: 1px solid rgba(148, 163, 184, 0.26);
+        border-radius: inherit;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-end;
+        overflow: hidden;
+        color: var(--text-secondary);
+        position: relative;
+      }
+
+      .dark-asset-caption {
+        position: absolute;
+        top: 6px;
+        left: 6px;
+        right: 6px;
+        text-align: center;
+        font-size: 0.66rem;
+        color: #94a3b8;
+        letter-spacing: 0.01em;
+        pointer-events: none;
+      }
+
+      .store-bg-asset-box {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+
+      .store-bg-asset-box .dark-asset-card {
+        border: none;
+        background: transparent;
+      }
+
+      .window-backdrop-img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        opacity: 0.48;
+        pointer-events: none;
+      }
+
+      /* 신분증 종이/플라스틱 카드 */
+      .id-card {
+        background: linear-gradient(135deg, #fdfbf7 0%, #f1f5f9 100%);
+        color: var(--paper-ink);
+        border: 1px solid var(--paper-border);
+        border-radius: var(--radius-md);
+        padding: 11px 14px;
+        box-shadow: 0 8px 20px rgba(2, 6, 23, 0.28);
+        position: relative;
+      }
+
+      .id-card.missing {
+        background: var(--bg-surface-alt);
+        color: var(--text-secondary);
+        border: 1px dashed var(--border-strong);
+        box-shadow: none;
+        text-align: center;
+        padding: 14px 14px;
+      }
+
+      .id-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-bottom: 6px;
+        margin-bottom: 8px;
+        border-bottom: 1px solid #e2e8f0;
+        font-size: 0.74rem;
+        color: var(--paper-muted);
+        font-weight: 700;
+      }
+
+      .id-body {
+        display: grid;
+        grid-template-columns: 78px 1fr;
+        gap: 12px;
+        align-items: center;
+      }
+
+      .id-photo-frame {
+        width: 78px;
+        height: 92px;
+        border-radius: 6px;
+        background: #0b1324;
+        border: 1px solid #334155;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        overflow: hidden;
+      }
+
+      .id-fields {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }
+
+      .id-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 0.82rem;
+        border-bottom: 1px dashed rgba(100, 116, 139, 0.25);
+        padding-bottom: 2px;
+      }
+
+      .id-row:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
+      }
+
+      .id-key {
+        color: var(--paper-muted);
+        font-size: 0.73rem;
+        white-space: nowrap;
+      }
+
+      .id-val {
+        font-weight: 700;
+        color: #0f172a;
+        text-align: right;
+      }
+
+      /* 영수증 / 쿠폰 보조 서류 */
+      .receipt-card {
+        background: var(--paper-bg);
+        color: var(--paper-ink);
+        border: 1px solid var(--paper-border);
+        border-radius: var(--radius-sm);
+        padding: 10px 14px;
+        font-size: 0.8rem;
+        box-shadow: 0 6px 16px rgba(2, 6, 23, 0.22);
+      }
+
+      .receipt-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-weight: 700;
+        padding-bottom: 5px;
+        margin-bottom: 5px;
+        border-bottom: 1px dashed #94a3b8;
+      }
+
+      .receipt-lines {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .receipt-line {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      /* 확대 보기 모달 전용 */
+      .modal-zoom {
+        width: 100%;
+        max-width: 580px;
+        background: var(--bg-surface);
+        color: var(--text-primary);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        padding: 24px;
+        box-shadow: 0 28px 60px rgba(0, 0, 0, 0.65);
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        max-height: 90vh;
+        overflow-y: auto;
+      }
+
+      .zoom-id-body {
+        display: grid;
+        grid-template-columns: 156px 1fr;
+        gap: 20px;
+        align-items: center;
+      }
+
+      .zoom-photo-frame {
+        width: 156px;
+        height: 184px;
+        border-radius: 8px;
+        background: #0b1324;
+        border: 1px solid #334155;
+        overflow: hidden;
+      }
+
+      .zoom-id-card .id-row {
+        font-size: 1.05rem;
+        padding-bottom: 8px;
+      }
+
+      .zoom-id-card .id-key {
+        font-size: 0.88rem;
+      }
+
+      .zoom-receipt-card {
+        font-size: 1.02rem;
+        padding: 22px;
+      }
+
+      .zoom-doc-image-wrap {
+        width: 100%;
+        max-height: 220px;
+        border-radius: var(--radius-sm);
+        overflow: hidden;
+        margin-bottom: 12px;
+        border: 1px solid var(--border-subtle);
+      }
+
+      /* 도장 스탬프 오버레이 */
+      .stamp-overlay {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%) scale(1.35) rotate(-10deg);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 15;
+        transition: transform 0.16s var(--ease-snap), opacity 0.16s var(--ease-snap);
+      }
+
+      .stamp-overlay.active {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1) rotate(-8deg);
+      }
+
+      /* 판정 결과 피드백 배너 */
+      .feedback-banner {
+        padding: 8px 12px;
+        border-radius: var(--radius-md);
+        font-size: 0.8rem;
+        line-height: 1.38;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        border: 1px solid transparent;
+        flex-shrink: 0;
+      }
+
+      .feedback-banner.correct {
+        background: rgba(16, 185, 129, 0.14);
+        border-color: rgba(16, 185, 129, 0.45);
+        color: #a7f3d0;
+      }
+
+      .feedback-banner.wrong {
+        background: rgba(239, 68, 68, 0.14);
+        border-color: rgba(239, 68, 68, 0.5);
+        color: #fecaca;
+      }
+
+      /* 하단 결정 버튼 바 */
+      .decision-bar {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: auto;
+        flex-shrink: 0;
+      }
+
+      .btn-decide {
+        min-height: 44px;
+        padding: 10px 14px;
+        border-radius: var(--radius-md);
+        font-size: 0.92rem;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        white-space: nowrap;
+        transition: transform 0.14s var(--ease-snap), opacity 0.14s var(--ease-snap), background 0.14s var(--ease-snap);
+      }
+
+      .btn-decide:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+        transform: none;
+      }
+
+      .btn-reject {
+        background: rgba(239, 68, 68, 0.16);
+        border: 1px solid rgba(239, 68, 68, 0.55);
+        color: #fecaca;
+      }
+
+      .btn-reject:hover:not(:disabled) {
+        background: var(--accent-reject);
+        color: #ffffff;
+      }
+
+      .btn-approve {
+        background: rgba(16, 185, 129, 0.16);
+        border: 1px solid rgba(16, 185, 129, 0.55);
+        color: #a7f3d0;
+      }
+
+      .btn-approve:hover:not(:disabled) {
+        background: var(--accent-approve);
+        color: #042f2e;
+      }
+
+      .kbd-hint {
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: rgba(15, 23, 42, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+      }
+
+      /* =====================================================================
+         [모달: 일일 정산 영수증 / 게임 오버 / 진상 도감]
+         ===================================================================== */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(2, 6, 23, 0.78);
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        z-index: 40;
+      }
+
+      .modal-receipt {
+        width: 100%;
+        max-width: 460px;
+        background: var(--paper-bg);
+        color: var(--paper-ink);
+        border-radius: 12px;
+        padding: 26px 24px;
+        box-shadow: 0 24px 50px rgba(0, 0, 0, 0.5);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        max-height: 90vh;
+        overflow-y: auto;
+      }
+
+      .modal-dark {
+        width: 100%;
+        max-width: 620px;
+        background: var(--bg-surface);
+        color: var(--text-primary);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        padding: 24px;
+        box-shadow: 0 24px 50px rgba(0, 0, 0, 0.55);
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        max-height: 88vh;
+        overflow-y: auto;
+      }
+
+      .receipt-title {
+        font-family: var(--font-display);
+        font-size: 1.55rem;
+        margin: 0;
+        text-align: center;
+      }
+
+      .receipt-divider {
+        border: none;
+        border-top: 1px dashed #94a3b8;
+        margin: 4px 0;
+      }
+
+      .summary-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.92rem;
+      }
+
+      .summary-row.total {
+        font-size: 1.08rem;
+        font-weight: 800;
+        padding-top: 6px;
+      }
+
+      .modal-actions {
+        display: flex;
+        gap: 10px;
+        margin-top: 6px;
+      }
+
+      .btn-modal-main {
+        flex: 1;
+        min-height: 46px;
+        border-radius: var(--radius-md);
+        background: #0f172a;
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 0.95rem;
+        padding: 10px 16px;
+      }
+
+      .btn-modal-main:hover {
+        background: #1e293b;
+      }
+
+      .btn-modal-sub {
+        min-height: 46px;
+        border-radius: var(--radius-md);
+        border: 1px solid #cbd5e1;
+        color: #334155;
+        font-weight: 600;
+        padding: 10px 16px;
+      }
+
+      .codex-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+      }
+
+      .codex-item {
+        background: rgba(11, 17, 32, 0.55);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        padding: 12px;
+      }
+
+      .codex-item.locked {
+        opacity: 0.55;
+      }
+
+      .codex-name {
+        font-size: 0.88rem;
+        font-weight: 700;
+        margin-bottom: 4px;
+      }
+
+      .codex-desc {
+        font-size: 0.78rem;
+        color: var(--text-secondary);
+        margin: 0;
+      }
+
+      .summary-note {
+        padding: 10px 12px;
+        border-radius: var(--radius-sm);
+        background: #f1f5f9;
+        border: 1px solid #cbd5e1;
+        font-size: 0.82rem;
+        line-height: 1.45;
+        color: #1e293b;
+      }
+
+      .summary-note.final-clear {
+        background: #ecfdf5;
+        border-color: #6ee7b7;
+        color: #065f46;
+      }
+
+      /* =====================================================================
+         [반응형 & 접근성]
+         ===================================================================== */
+      @media (max-width: 960px) {
+        .app-shell {
+          height: auto;
+          max-height: none;
+          min-height: 100vh;
+          overflow: visible;
+          padding: 16px 20px 28px;
+          gap: 16px;
+        }
+        .documents-stack {
+          overflow-y: visible;
+        }
+        .store-window {
+          min-height: 215px;
+          max-height: none;
+        }
+        .basket-grid {
+          grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        }
+        .title-screen,
+        .play-workspace {
+          grid-template-columns: 1fr;
+        }
+        .stage-roadmap {
+          grid-template-columns: 1fr;
+        }
+        .hud-bar {
+          flex-wrap: wrap;
+        }
+        .codex-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 600px) {
+        .app-shell {
+          padding: 12px;
+        }
+        .store-window {
+          flex-direction: column;
+          align-items: center;
+          padding-top: 16px;
+        }
+        .speech-bubble {
+          margin-bottom: 10px;
+          max-width: 100%;
+        }
+        .id-body {
+          grid-template-columns: 1fr;
+          justify-items: center;
+        }
+        .id-fields {
+          width: 100%;
+        }
+        .decision-bar,
+        .zoom-id-body {
+          grid-template-columns: 1fr;
+        }
+        .zoom-photo-frame {
+          justify-self: center;
+        }
+        .top-rules-bar {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="screenEdgeGlow" class="screen-edge-glow" aria-hidden="true"></div>
+    <div class="app-shell">
+      <!-- 상단 상태 HUD -->
+      <header class="hud-bar">
+        <div class="brand-lockup">
+          <h1 class="brand-title">별밤24 편의점</h1>
+          <span class="brand-sub">기준일 2026.12.03 · 심야 카운터</span>
+        </div>
+
+        <div class="hud-metrics" id="hudMetrics">
+          <div class="metric-item">
+            <span class="metric-label">근무 일차</span>
+            <span class="metric-value tabular" id="hudDay">1일차</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">근무 시간</span>
+            <span class="metric-value tabular" id="hudTimer">01:15</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">손님 제한</span>
+            <span class="metric-value tabular" id="hudCustomerTimer">20초</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">현재 시급</span>
+            <span class="metric-value wage tabular" id="hudWage">₩10,030</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">오늘 정산</span>
+            <span class="metric-value safe tabular" id="hudDayPay">₩0</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">누적 벌금</span>
+            <span class="metric-value danger tabular" id="hudPenalty">₩0</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-label">대기 손님</span>
+            <span class="metric-value tabular" id="hudProgress">0 / 0</span>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <button type="button" class="btn-util" id="btnCodex">진상 도감</button>
+          <button type="button" class="btn-util" id="btnMute" aria-pressed="false">🔊 효과음 켜짐</button>
+        </div>
+      </header>
+
+      <!-- 상단 오늘의 근무 규칙 & 손님 제한 시간 바 -->
+      <section class="top-rules-bar view-hidden" id="topRulesBar" aria-label="오늘의 근무 규칙 및 손님 제한 시간">
+        <div class="top-rules-text">
+          <span class="top-rules-title" id="topRulesBadge">1일차 기본 규칙</span>
+          <span id="topRulesSummary">기준일 2026.12.03 · 주류/담배는 2007.12.03 이전 출생 실물 신분증 필수 · 유효기간 확인</span>
+        </div>
+        <div class="top-customer-timer">
+          <span style="color: var(--text-secondary); white-space: nowrap;">손님 제한 시간</span>
+          <strong class="tabular" id="topCustomerSeconds" style="min-width: 36px; text-align: right;">20초</strong>
+          <div class="customer-timer-track" aria-hidden="true">
+            <div class="customer-timer-fill" id="customerTimerFill"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           [화면 1] 타이틀 & 야간 근무 수칙
+           ================================================================= -->
+      <main id="titleView" class="title-screen">
+        <section class="title-hero">
+          <div>
+            <div class="store-sign">24시간 심야 아르바이트 · 카운터 판정 게임</div>
+            <h2 class="hero-heading">서류 속 모순을 찾아<br />심야 진상 손님을 걸러내세요</h2>
+            <p class="hero-desc">
+              새벽 손님들이 계산대에 물건과 신분증, 영수증을 내밀고 있습니다.
+              생년월일·얼굴 사진·유효기간·매장 규정을 빠르게 대조해 <strong>승인</strong> 또는 <strong>거절</strong>을 선택하세요.
+              정확히 판정할수록 시급이 오르고, 놓치면 벌금이 부과됩니다.
+            </p>
+          </div>
+
+          <div class="stage-roadmap">
+            <div class="roadmap-cell">
+              <div class="roadmap-step">1단계 · 판정과 시급</div>
+              <div class="roadmap-title">정오답 즉시 정산</div>
+              <p class="roadmap-copy">정답 시 시급 +500원 이상 상승, 오답 시 벌금 3,000원 차감 및 콤보 초기화</p>
+            </div>
+            <div class="roadmap-cell">
+              <div class="roadmap-step">2단계 · 규칙과 SVG</div>
+              <div class="roadmap-title">얼굴·서류 대조</div>
+              <p class="roadmap-copy">손님 SVG와 신분증 사진 비교, 미성년자·만료·타 매장 영수증 판별</p>
+            </div>
+            <div class="roadmap-cell">
+              <div class="roadmap-step">3단계 · 일차와 연출</div>
+              <div class="roadmap-title">일일 정산·도감 저장</div>
+              <p class="roadmap-copy">일차별 난이도 상승, Web Audio 효과음, 최고 기록 localStorage 저장</p>
+            </div>
+          </div>
+
+          <div class="hero-cta-row">
+            <button type="button" class="btn-primary" id="btnStartShift">야간 근무 시작하기</button>
+            <button type="button" class="btn-util" id="btnResetSave">기록 초기화</button>
+          </div>
+        </section>
+
+        <aside class="title-sidebar">
+          <div class="panel-card">
+            <h3 class="panel-title">오늘의 야간 근무 수칙 (2026.12.03 기준)</h3>
+            <ul class="rule-list">
+              <li><strong>주류(🍺·🍾)·담배(🚬)</strong> 구매 시 실물 신분증 확인 필수 (<strong>2007.12.03 이전 출생자</strong>만 성인 인정).</li>
+              <li><strong>모바일 사진·구두 주장</strong>은 신분증으로 인정하지 않으며, <strong>유효기간 경과</strong> 신분증은 거절합니다.</li>
+              <li><strong>신분증 얼굴·주민번호 앞 6자리</strong>가 실제 손님 또는 생년월일과 다르면 위조/도용입니다.</li>
+              <li><strong>폐기·유통기한 경과 상품</strong> 판매 및 <strong>타 지점·날짜 오류 영수증</strong> 환불은 거절합니다.</li>
+              <li>규정 위반이 없는 <strong>정상 손님</strong>은 외모나 말투가 거칠어도 반드시 <strong>승인</strong>해야 합니다.</li>
+            </ul>
+          </div>
+
+          <div class="panel-card">
+            <h3 class="panel-title">내 최고 알바 기록 (브라우저 저장)</h3>
+            <div class="record-grid">
+              <div class="record-box">
+                <div class="label">최고 달성 일차</div>
+                <div class="val tabular" id="recBestDay">0일차</div>
+              </div>
+              <div class="record-box">
+                <div class="label">최고 시급</div>
+                <div class="val wage tabular" id="recBestWage">₩10,030</div>
+              </div>
+              <div class="record-box">
+                <div class="label">최고 누적 순수익</div>
+                <div class="val safe tabular" id="recBestEarnings">₩0</div>
+              </div>
+              <div class="record-box">
+                <div class="label">발견한 진상 유형</div>
+                <div class="val tabular" id="recCodexCount">0 / 7</div>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </main>
+
+      <!-- =================================================================
+           [화면 2] 카운터 플레이 화면
+           ================================================================= -->
+      <main id="playView" class="play-workspace view-hidden">
+        <!-- 좌측: 카운터 앞 손님 및 장바구니 -->
+        <section class="counter-stage">
+          <div class="counter-header">
+            <span id="customerBadge">손님 #1 · 콤보 0</span>
+            <span class="trust-bar" id="trustMeter">점장 신뢰도 3 / 3</span>
+          </div>
+
+          <div class="store-window" id="storeWindow">
+            <!-- 심야 편의점 창밖 배경 (ASSETS.storeBg 경로가 있으면 <img>, 없으면 어두운 기본 배경) -->
+            <div id="storeBgSlot" style="position: absolute; inset: 0; pointer-events: none;"></div>
+
+            <div class="customer-slot" id="customerPortraitSlot"></div>
+
+            <div class="speech-bubble" id="customerBubble">
+              <span class="speech-speaker" id="customerSpeaker">손님</span>
+              <span id="customerDialogue">안녕하세요.</span>
+            </div>
+          </div>
+
+          <div class="basket-section">
+            <div class="section-kicker">
+              <span>계산대 스캔 물품</span>
+              <span id="basketSummary" class="tabular">총 0개</span>
+            </div>
+            <div class="basket-grid" id="basketGrid"></div>
+          </div>
+        </section>
+
+        <!-- 우측: 서류 검사대 및 승인/거절 버튼 -->
+        <section class="desk-stage">
+          <div class="rules-cheat" id="deskRulesCheat">
+            <div><strong>서류 검사대:</strong> 신분증이나 영수증을 누르면 크게 확대해서 확인할 수 있습니다.</div>
+            <div><strong>성인 기준:</strong> 2007.12.03 이전 출생 · <strong>오늘:</strong> 2026.12.03</div>
+          </div>
+
+          <div class="documents-stack">
+            <div id="idCardSlot"></div>
+            <div id="receiptSlot"></div>
+          </div>
+
+          <!-- 도장 SVG 오버레이 -->
+          <div class="stamp-overlay" id="stampOverlay" aria-hidden="true"></div>
+
+          <!-- 정오답 설명 배너 -->
+          <div id="feedbackBanner" class="feedback-banner view-hidden"></div>
+
+          <div class="decision-bar">
+            <button type="button" class="btn-decide btn-reject" id="btnReject">
+              <span>거절하기</span>
+              <span class="kbd-hint">A / ←</span>
+            </button>
+            <button type="button" class="btn-decide btn-approve" id="btnApprove">
+              <span>승인하기</span>
+              <span class="kbd-hint">D / →</span>
+            </button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- 일일 정산 / 게임 오버 모달 -->
+    <div id="summaryModal" class="modal-backdrop view-hidden" role="dialog" aria-modal="true">
+      <div class="modal-receipt">
+        <h2 class="receipt-title" id="modalTitle">별밤24 일일 정산서</h2>
+        <div style="text-align: center; font-size: 0.82rem; color: #64748b;" id="modalSubtitle">
+          1일차 심야 근무 종료
+        </div>
+        <hr class="receipt-divider" />
+        <div id="modalBody" style="display: flex; flex-direction: column; gap: 8px;"></div>
+        <hr class="receipt-divider" />
+        <div class="modal-actions" id="modalActions"></div>
+      </div>
+    </div>
+
+    <!-- 진상 도감 모달 -->
+    <div id="codexModal" class="modal-backdrop view-hidden" role="dialog" aria-modal="true">
+      <div class="modal-dark">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+          <h2 style="margin: 0; font-size: 1.25rem;">심야 진상 유형 도감</h2>
+          <button type="button" class="btn-util" id="btnCloseCodex">닫기</button>
+        </div>
+        <p style="margin: 0; font-size: 0.86rem; color: var(--text-secondary);">
+          근무 중 마주친 진상 손님 유형이 자동으로 기록됩니다.
+        </p>
+        <div class="codex-grid" id="codexGrid"></div>
+      </div>
+    </div>
+
+    <!-- 서류 확대 보기 모달 -->
+    <div id="zoomModal" class="modal-backdrop view-hidden" role="dialog" aria-modal="true" aria-label="서류 확대 보기">
+      <div class="modal-zoom">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+          <h2 id="zoomModalTitle" style="margin: 0; font-size: 1.2rem;">서류 확대 보기</h2>
+          <button type="button" class="btn-util" id="btnCloseZoom">닫기 (ESC)</button>
+        </div>
+        <div id="zoomModalBody"></div>
+      </div>
+    </div>
+
+    <script>
+      /* =====================================================================
+         [상단 설정: ASSETS]
+         - 각 질문(손님)과 신분증·배경·서류에 맞춘 코드 내 base64 SVG 이미지입니다.
+         - 원하는 외부/로컬 이미지 경로로 바꾸면 즉시 해당 <img>로 교체됩니다.
+         ===================================================================== */
+      function svgToBase64Uri(svg) {
+        const bytes = new TextEncoder().encode(svg.trim());
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) {
+          bin += String.fromCharCode(bytes[i]);
+        }
+        return 'data:image/svg+xml;base64,' + btoa(bin);
+      }
+
+      const ASSETS = {
+        storeBg: svgToBase64Uri(`
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 240" width="600" height="240">
+            <defs>
+              <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#050914"/>
+                <stop offset="100%" stop-color="#0f1b33"/>
+              </linearGradient>
+              <linearGradient id="neon" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#38bdf8"/>
+                <stop offset="100%" stop-color="#10b981"/>
+              </linearGradient>
+            </defs>
+            <rect width="600" height="240" fill="url(#sky)"/>
+            <!-- 별과 달 -->
+            <circle cx="72" cy="28" r="1.5" fill="#e2e8f0" opacity="0.8"/>
+            <circle cx="145" cy="18" r="1.2" fill="#e2e8f0" opacity="0.6"/>
+            <circle cx="420" cy="26" r="1.5" fill="#e2e8f0" opacity="0.7"/>
+            <circle cx="536" cy="44" r="16" fill="#fef08a" opacity="0.85"/>
+            <circle cx="542" cy="40" r="14" fill="#070d1d"/>
+            <!-- 창문 프레임 -->
+            <rect x="20" y="18" width="124" height="142" rx="4" fill="#0b1426" stroke="#1e293b" stroke-width="3"/>
+            <rect x="158" y="18" width="134" height="142" rx="4" fill="#0b1426" stroke="#1e293b" stroke-width="3"/>
+            <rect x="308" y="18" width="134" height="142" rx="4" fill="#0b1426" stroke="#1e293b" stroke-width="3"/>
+            <rect x="456" y="18" width="124" height="142" rx="4" fill="#0b1426" stroke="#1e293b" stroke-width="3"/>
+            <!-- 왼쪽 음료 냉장고 실루엣 -->
+            <rect x="32" y="34" width="100" height="118" rx="3" fill="#13223b" stroke="#38bdf8" stroke-opacity="0.35"/>
+            <line x1="36" y1="64" x2="128" y2="64" stroke="#38bdf8" stroke-opacity="0.3" stroke-width="2"/>
+            <line x1="36" y1="96" x2="128" y2="96" stroke="#38bdf8" stroke-opacity="0.3" stroke-width="2"/>
+            <line x1="36" y1="128" x2="128" y2="128" stroke="#38bdf8" stroke-opacity="0.3" stroke-width="2"/>
+            <rect x="42" y="42" width="12" height="20" rx="2" fill="#10b981" opacity="0.75"/>
+            <rect x="58" y="42" width="12" height="20" rx="2" fill="#f59e0b" opacity="0.75"/>
+            <rect x="74" y="42" width="12" height="20" rx="2" fill="#38bdf8" opacity="0.75"/>
+            <rect x="94" y="74" width="14" height="20" rx="2" fill="#ef4444" opacity="0.7"/>
+            <!-- 중앙 네온 간판 반사 -->
+            <rect x="190" y="28" width="220" height="32" rx="6" fill="#0f172a" stroke="url(#neon)" stroke-width="2"/>
+            <text x="300" y="49" text-anchor="middle" fill="#e0f2fe" font-family="sans-serif" font-size="14" font-weight="700" letter-spacing="2">별밤24 CONVENIENCE</text>
+            <!-- 오른쪽 스낵 선반 -->
+            <rect x="468" y="64" width="100" height="90" fill="#111c30"/>
+            <rect x="476" y="72" width="20" height="22" rx="2" fill="#f59e0b" opacity="0.65"/>
+            <rect x="502" y="72" width="20" height="22" rx="2" fill="#ef4444" opacity="0.65"/>
+            <rect x="528" y="72" width="24" height="22" rx="2" fill="#38bdf8" opacity="0.65"/>
+            <!-- 유리창 빛 반사 -->
+            <line x1="176" y1="26" x2="210" y2="148" stroke="#64748b" stroke-width="2" opacity="0.25"/>
+            <line x1="326" y1="26" x2="360" y2="148" stroke="#64748b" stroke-width="2" opacity="0.25"/>
+            <!-- 카운터 상판 -->
+            <rect x="0" y="164" width="600" height="76" fill="#1b263b"/>
+            <rect x="0" y="164" width="600" height="5" fill="#334155"/>
+          </svg>
+        `),
+        customers: {
+          // 1. 야근 마친 직장인 (정장+사원증+다크서클+캔맥주)
+          worker: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 158" width="152" height="158">
+              <rect width="152" height="158" fill="#101a2e"/>
+              <circle cx="76" cy="68" r="56" fill="#1e293b" opacity="0.6"/>
+              <!-- 정장 & 넥타이 & 사원증 -->
+              <path d="M24 158 C24 116 46 106 76 106 C106 106 128 116 128 158 Z" fill="#1e293b"/>
+              <polygon points="66,106 86,106 76,136" fill="#f8fafc"/>
+              <polygon points="73,108 79,108 81,148 76,154 71,148" fill="#38bdf8"/>
+              <rect x="92" y="128" width="18" height="22" rx="3" fill="#f1f5f9" stroke="#64748b"/>
+              <line x1="88" y1="108" x2="101" y2="128" stroke="#94a3b8" stroke-width="2"/>
+              <!-- 목 & 얼굴 -->
+              <rect x="65" y="92" width="22" height="18" rx="6" fill="#f3c6a0"/>
+              <circle cx="42" cy="68" r="7" fill="#f3c6a0"/>
+              <circle cx="110" cy="68" r="7" fill="#f3c6a0"/>
+              <rect x="43" y="32" width="66" height="66" rx="30" fill="#f3c6a0"/>
+              <!-- 짧은 검은 머리 -->
+              <path d="M40 54 Q42 20 76 20 Q110 20 112 54 Q92 38 76 38 Q56 38 40 54 Z" fill="#1e293b"/>
+              <!-- 다크서클 & 안경 -->
+              <path d="M52 71 Q60 75 68 71" stroke="#94a3b8" stroke-width="2" fill="none" opacity="0.65"/>
+              <path d="M84 71 Q92 75 100 71" stroke="#94a3b8" stroke-width="2" fill="none" opacity="0.65"/>
+              <circle cx="60" cy="64" r="3.4" fill="#0f172a"/>
+              <circle cx="92" cy="64" r="3.4" fill="#0f172a"/>
+              <circle cx="60" cy="64" r="10.5" fill="rgba(255,255,255,0.12)" stroke="#0f172a" stroke-width="2.4"/>
+              <circle cx="92" cy="64" r="10.5" fill="rgba(255,255,255,0.12)" stroke="#0f172a" stroke-width="2.4"/>
+              <line x1="70.5" y1="64" x2="81.5" y2="64" stroke="#0f172a" stroke-width="2.2"/>
+              <path d="M67 84 Q76 89 85 84" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+              <!-- 손에 든 맥주캔 -->
+              <rect x="16" y="118" width="20" height="32" rx="4" fill="#f59e0b" stroke="#fde68a"/>
+              <rect x="16" y="124" width="20" height="10" fill="#fef3c7"/>
+            </svg>
+          `),
+          // 2. 교복 자켓을 숨긴 미성년자 손님 (빨간 모자+후드 속 교복 넥타이+땀방울)
+          minor_student: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 158" width="152" height="158">
+              <rect width="152" height="158" fill="#13192b"/>
+              <circle cx="76" cy="70" r="54" fill="#1e293b" opacity="0.55"/>
+              <!-- 지퍼 후드 + 안쪽 교복 셔츠 & 넥타이 -->
+              <path d="M24 158 C24 116 46 106 76 106 C106 106 128 116 128 158 Z" fill="#1e293b"/>
+              <polygon points="62,106 90,106 76,144" fill="#e2e8f0"/>
+              <polygon points="73,108 79,108 82,144 76,149 70,144" fill="#991b1b"/>
+              <rect x="65" y="92" width="22" height="18" rx="6" fill="#fde2c8"/>
+              <circle cx="43" cy="68" r="6.5" fill="#fde2c8"/>
+              <circle cx="109" cy="68" r="6.5" fill="#fde2c8"/>
+              <rect x="44" y="34" width="64" height="64" rx="28" fill="#fde2c8"/>
+              <!-- 삐죽한 갈색 머리 + 빨간 캡모자 -->
+              <path d="M42 54 L46 34 L62 42 L76 26 L90 40 L106 32 L110 54 Z" fill="#6b4423"/>
+              <path d="M40 44 Q44 16 76 16 Q108 16 112 44 Z" fill="#dc2626"/>
+              <path d="M34 44 L124 46 Q110 38 76 38 Q44 38 34 44 Z" fill="#991b1b"/>
+              <!-- 긴장한 눈과 땀방울 -->
+              <circle cx="60" cy="65" r="3.5" fill="#0f172a"/>
+              <circle cx="92" cy="65" r="3.5" fill="#0f172a"/>
+              <line x1="52" y1="56" x2="66" y2="54" stroke="#1e293b" stroke-width="2.4" stroke-linecap="round"/>
+              <line x1="86" y1="54" x2="100" y2="56" stroke="#1e293b" stroke-width="2.4" stroke-linecap="round"/>
+              <line x1="68" y1="84" x2="84" y2="84" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M102 52 Q107 60 102 65 Q97 60 102 52 Z" fill="#38bdf8"/>
+            </svg>
+          `),
+          // 3. 독서실 다녀온 고등학생 (안경+가디건+책가방 끈+야식)
+          normal_student: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 158" width="152" height="158">
+              <rect width="152" height="158" fill="#0f1a2d"/>
+              <circle cx="76" cy="70" r="54" fill="#1d2b44" opacity="0.65"/>
+              <!-- 가디건 & 백팩 스트랩 -->
+              <path d="M24 158 C24 116 46 106 76 106 C106 106 128 116 128 158 Z" fill="#475569"/>
+              <polygon points="64,106 88,106 76,138" fill="#f8fafc"/>
+              <rect x="44" y="112" width="10" height="46" rx="4" fill="#0f172a"/>
+              <rect x="98" y="112" width="10" height="46" rx="4" fill="#0f172a"/>
+              <rect x="65" y="92" width="22" height="18" rx="6" fill="#fde2c8"/>
+              <!-- 단발 머리 -->
+              <path d="M36 58 Q36 22 76 22 Q116 22 116 58 L116 92 L36 92 Z" fill="#1e293b"/>
+              <rect x="44" y="34" width="64" height="64" rx="29" fill="#fde2c8"/>
+              <path d="M38 54 Q76 34 114 54 Q102 24 76 24 Q50 24 38 54 Z" fill="#1e293b"/>
+              <!-- 둥근 안경과 밝은 표정 -->
+              <circle cx="60" cy="65" r="3.3" fill="#0f172a"/>
+              <circle cx="92" cy="65" r="3.3" fill="#0f172a"/>
+              <circle cx="60" cy="65" r="10" fill="rgba(255,255,255,0.16)" stroke="#0f172a" stroke-width="2.4"/>
+              <circle cx="92" cy="65" r="10" fill="rgba(255,255,255,0.16)" stroke="#0f172a" stroke-width="2.4"/>
+              <line x1="70" y1="65" x2="82" y2="65" stroke="#0f172a" stroke-width="2.2"/>
+              <path d="M66 82 Q76 89 86 82" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+              <!-- 손에 든 삼각김밥 -->
+              <polygon points="122,126 110,148 134,148" fill="#f8fafc" stroke="#1e293b" stroke-width="2"/>
+              <rect x="115" y="138" width="14" height="10" fill="#0f172a"/>
+            </svg>
+          `),
+          // 4. 슬리퍼 끌고 온 손님 (비니+후드+스마트폰 사진 흔들기)
+          no_id_slipper: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 158" width="152" height="158">
+              <rect width="152" height="158" fill="#121827"/>
+              <circle cx="76" cy="70" r="54" fill="#1f2937" opacity="0.6"/>
+              <path d="M24 158 C24 116 46 106 76 106 C106 106 128 116 128 158 Z" fill="#3f3f46"/>
+              <rect x="65" y="92" width="22" height="18" rx="6" fill="#f3c6a0"/>
+              <circle cx="43" cy="68" r="6.5" fill="#f3c6a0"/>
+              <circle cx="109" cy="68" r="6.5" fill="#f3c6a0"/>
+              <rect x="44" y="34" width="64" height="64" rx="28" fill="#f3c6a0"/>
+              <!-- 파란 비니 -->
+              <path d="M40 48 Q44 16 76 16 Q108 16 112 48 Z" fill="#0284c7"/>
+              <rect x="38" y="40" width="76" height="12" rx="5" fill="#0369a1"/>
+              <!-- 찡그린 눈썹 -->
+              <circle cx="60" cy="65" r="3.4" fill="#0f172a"/>
+              <circle cx="92" cy="65" r="3.4" fill="#0f172a"/>
+              <line x1="51" y1="53" x2="66" y2="58" stroke="#1e293b" stroke-width="2.6" stroke-linecap="round"/>
+              <line x1="101" y1="53" x2="86" y2="58" stroke="#1e293b" stroke-width="2.6" stroke-linecap="round"/>
+              <path d="M67 85 Q76 79 85 85" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+              <!-- 폰 화면 속 신분증 사진 제시 -->
+              <rect x="110" y="96" width="32" height="52" rx="5" fill="#0f172a" stroke="#94a3b8" stroke-width="2"/>
+              <rect x="114" y="102" width="24" height="38" rx="2" fill="#38bdf8" opacity="0.85"/>
+              <rect x="117" y="108" width="18" height="12" rx="2" fill="#f8fafc"/>
+              <line x1="117" y1="126" x2="134" y2="126" stroke="#0f172a" stroke-width="2"/>
+              <line x1="117" y1="132" x2="130" y2="132" stroke="#0f172a" stroke-width="2"/>
+            </svg>
+          `),
+          // 5. 만료된 운전면허증 손님 (수염+갈색머리+낡은 면허증)
+          expired_driver: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 158" width="152" height="158">
+              <rect width="152" height="158" fill="#101829"/>
+              <circle cx="76" cy="70" r="54" fill="#1e293b" opacity="0.55"/>
+              <path d="M24 158 C24 116 46 106 76 106 C106 106 128 116 128 158 Z" fill="#1e3a8a"/>
+              <rect x="65" y="92" width="22" height="18" rx="6" fill="#d99e73"/>
+              <circle cx="43" cy="68" r="6.5" fill="#d99e73"/>
+              <circle cx="109" cy="68" r="6.5" fill="#d99e73"/>
+              <rect x="44" y="34" width="64" height="64" rx="28" fill="#d99e73"/>
+              <path d="M40 54 Q42 20 76 20 Q110 20 112 54 Q92 38 76 38 Q56 38 40 54 Z" fill="#6b4423"/>
+              <!-- 턱수염 -->
+              <path d="M49 77 Q76 102 103 77 Q96 98 76 100 Q56 98 49 77 Z" fill="#6b4423" opacity="0.9"/>
+              <circle cx="60" cy="64" r="3.4" fill="#0f172a"/>
+              <circle cx="92" cy="64" r="3.4" fill="#0f172a"/>
+              <path d="M67 83 Q76 87 85 83" stroke="#451a03" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+              <!-- 낡고 누런 면허증 카드 -->
+              <rect x="108" y="114" width="36" height="24" rx="3" fill="#fef08a" stroke="#ca8a04" stroke-width="1.8" transform="rotate(-12 126 126)"/>
+              <line x1="112" y1="122" x2="138" y2="117" stroke="#ef4444" stroke-width="2"/>
+            </svg>
+          `),
+          // 6. 인상 험악한 트럭 기사 (민머리+선글라스+수염+형광조끼)
+          trucker: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 158" width="152" height="158">
+              <rect width="152" height="158" fill="#111622"/>
+              <circle cx="76" cy="70" r="54" fill="#1e293b" opacity="0.55"/>
+              <!-- 작업복 & 형광 반사띠 -->
+              <path d="M20 158 C20 114 44 104 76 104 C108 104 132 114 132 158 Z" fill="#27272a"/>
+              <rect x="40" y="112" width="12" height="46" fill="#eab308"/>
+              <rect x="100" y="112" width="12" height="46" fill="#eab308"/>
+              <rect x="64" y="92" width="24" height="18" rx="6" fill="#d99e73"/>
+              <circle cx="42" cy="68" r="7" fill="#d99e73"/>
+              <circle cx="110" cy="68" r="7" fill="#d99e73"/>
+              <rect x="43" y="30" width="66" height="68" rx="28" fill="#d99e73"/>
+              <!-- 민머리 광택 -->
+              <path d="M56 36 Q76 28 94 36" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.5" fill="none"/>
+              <!-- 짙은 수염 -->
+              <path d="M47 74 Q76 104 105 74 Q98 100 76 102 Q54 100 47 74 Z" fill="#1e293b"/>
+              <!-- 선글라스 -->
+              <rect x="46" y="54" width="26" height="17" rx="4" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+              <rect x="80" y="54" width="26" height="17" rx="4" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+              <line x1="72" y1="60" x2="80" y2="60" stroke="#0f172a" stroke-width="3"/>
+              <line x1="51" y1="58" x2="62" y2="66" stroke="#94a3b8" stroke-width="1.6" opacity="0.5"/>
+              <path d="M67 84 Q76 79 85 84" stroke="#f8fafc" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.7"/>
+            </svg>
+          `),
+          // 7. 타인 신분증 도용 손님 (수염 난 남성 + 빨간 모자 vs 신분증은 여성 '한서연')
+          borrowed_id: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 158" width="152" height="158">
+              <rect width="152" height="158" fill="#12172a"/>
+              <circle cx="76" cy="70" r="54" fill="#1e293b" opacity="0.55"/>
+              <path d="M22 158 C22 115 44 105 76 105 C108 105 130 115 130 158 Z" fill="#0f172a"/>
+              <rect x="65" y="92" width="22" height="18" rx="6" fill="#d99e73"/>
+              <circle cx="43" cy="68" r="6.5" fill="#d99e73"/>
+              <circle cx="109" cy="68" r="6.5" fill="#d99e73"/>
+              <rect x="44" y="34" width="64" height="64" rx="28" fill="#d99e73"/>
+              <!-- 빨간 야구모자 -->
+              <path d="M40 46 Q44 16 76 16 Q108 16 112 46 Z" fill="#dc2626"/>
+              <path d="M32 46 L124 48 Q110 39 76 39 Q44 39 32 46 Z" fill="#991b1b"/>
+              <!-- 굵은 수염 & 곁눈질 -->
+              <path d="M48 76 Q76 102 104 76 Q97 98 76 100 Q55 98 48 76 Z" fill="#1e293b"/>
+              <circle cx="62" cy="65" r="3.4" fill="#0f172a"/>
+              <circle cx="94" cy="65" r="3.4" fill="#0f172a"/>
+              <line x1="67" y1="84" x2="85" y2="84" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+              <!-- 분홍빛 신분증을 건네는 손 -->
+              <rect x="108" y="114" width="34" height="23" rx="3" fill="#fbcfe8" stroke="#db2777" stroke-width="1.6"/>
+              <rect x="112" y="118" width="10" height="13" rx="1" fill="#be185d"/>
+            </svg>
+          `),
+          // 8. 위조 주민번호 불일치 손님 (노란 뾰족머리 + 뻔뻔한 표정)
+          forged_rrn: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 158" width="152" height="158">
+              <rect width="152" height="158" fill="#131b2e"/>
+              <circle cx="76" cy="70" r="54" fill="#1f2937" opacity="0.6"/>
+              <path d="M24 158 C24 116 46 106 76 106 C106 106 128 116 128 158 Z" fill="#374151"/>
+              <rect x="65" y="92" width="22" height="18" rx="6" fill="#fde2c8"/>
+              <circle cx="43" cy="68" r="6.5" fill="#fde2c8"/>
+              <circle cx="109" cy="68" r="6.5" fill="#fde2c8"/>
+              <rect x="44" y="34" width="64" height="64" rx="28" fill="#fde2c8"/>
+              <!-- 노란 뾰족 머리 -->
+              <path d="M40 54 L42 26 L58 38 L74 16 L88 36 L108 24 L112 54 Q92 38 76 40 Q56 38 40 54 Z" fill="#eab308"/>
+              <circle cx="60" cy="65" r="3.4" fill="#0f172a"/>
+              <circle cx="92" cy="65" r="3.4" fill="#0f172a"/>
+              <line x1="51" y1="53" x2="67" y2="58" stroke="#1e293b" stroke-width="2.6" stroke-linecap="round"/>
+              <line x1="101" y1="53" x2="85" y2="58" stroke="#1e293b" stroke-width="2.6" stroke-linecap="round"/>
+              <path d="M67 84 Q76 79 85 84" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+              <!-- 위조 마크 힌트 (돋보기/수정펜 느낌) -->
+              <circle cx="122" cy="128" r="14" fill="#1e293b" stroke="#f59e0b" stroke-width="2"/>
+              <text x="122" y="133" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="13" font-weight="700">99?</text>
+            </svg>
+          `),
+          // 9. 폐기/유통기한 경과 상품 강매 손님 (백발 단발+안경+폐기 삼각김밥)
+          expired_food: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 158" width="152" height="158">
+              <rect width="152" height="158" fill="#12182b"/>
+              <circle cx="76" cy="70" r="54" fill="#211d3a" opacity="0.65"/>
+              <path d="M24 158 C24 116 46 106 76 106 C106 106 128 116 128 158 Z" fill="#4c1d95"/>
+              <rect x="65" y="92" width="22" height="18" rx="6" fill="#f3c6a0"/>
+              <!-- 은발 단발 -->
+              <path d="M36 58 Q36 22 76 22 Q116 22 116 58 L116 90 L36 90 Z" fill="#cbd5e1"/>
+              <rect x="44" y="34" width="64" height="64" rx="28" fill="#f3c6a0"/>
+              <path d="M38 54 Q76 34 114 54 Q102 24 76 24 Q50 24 38 54 Z" fill="#cbd5e1"/>
+              <circle cx="60" cy="65" r="3.3" fill="#0f172a"/>
+              <circle cx="92" cy="65" r="3.3" fill="#0f172a"/>
+              <circle cx="60" cy="65" r="10" fill="rgba(255,255,255,0.16)" stroke="#0f172a" stroke-width="2.4"/>
+              <circle cx="92" cy="65" r="10" fill="rgba(255,255,255,0.16)" stroke="#0f172a" stroke-width="2.4"/>
+              <line x1="70" y1="65" x2="82" y2="65" stroke="#0f172a" stroke-width="2.2"/>
+              <path d="M67 82 Q76 87 85 82" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+              <!-- 유통기한 지난 삼각김밥 + 붉은 폐기 딱지 -->
+              <polygon points="124,118 106,148 142,148" fill="#d6d3d1" stroke="#ef4444" stroke-width="2"/>
+              <rect x="112" y="132" width="24" height="11" rx="2" fill="#dc2626"/>
+              <text x="124" y="140" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="8" font-weight="700">폐기</text>
+            </svg>
+          `),
+          // 10. 정상 환불 손님 (긴 갈색머리+초록 가디건+바나나우유+영수증)
+          valid_refund: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 158" width="152" height="158">
+              <rect width="152" height="158" fill="#0e1b26"/>
+              <circle cx="76" cy="70" r="54" fill="#132e2e" opacity="0.65"/>
+              <path d="M34 54 Q34 20 76 20 Q118 20 118 54 L122 114 L30 114 Z" fill="#6b4423"/>
+              <path d="M24 158 C24 116 46 106 76 106 C106 106 128 116 128 158 Z" fill="#047857"/>
+              <rect x="65" y="92" width="22" height="18" rx="6" fill="#fde2c8"/>
+              <rect x="44" y="34" width="64" height="64" rx="29" fill="#fde2c8"/>
+              <path d="M40 54 Q58 30 76 34 Q94 30 112 54 Q96 38 76 40 Q56 38 40 54 Z" fill="#6b4423"/>
+              <circle cx="60" cy="65" r="3.3" fill="#0f172a"/>
+              <circle cx="92" cy="65" r="3.3" fill="#0f172a"/>
+              <path d="M67 82 Q76 88 85 82" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+              <!-- 미개봉 바나나 우유 & 영수증 -->
+              <rect x="14" y="114" width="20" height="32" rx="6" fill="#fde047" stroke="#eab308" stroke-width="1.5"/>
+              <rect x="18" y="109" width="12" height="6" rx="2" fill="#10b981"/>
+              <rect x="112" y="112" width="26" height="34" rx="2" fill="#f8fafc" stroke="#94a3b8"/>
+              <line x1="116" y1="120" x2="134" y2="120" stroke="#475569" stroke-width="2"/>
+              <line x1="116" y1="127" x2="131" y2="127" stroke="#475569" stroke-width="2"/>
+            </svg>
+          `),
+          // 11. 타 지점 영수증 환불 억지 손님 (선글라스+빨간자켓+해님24 봉투)
+          other_store_refund: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 158" width="152" height="158">
+              <rect width="152" height="158" fill="#1d131a"/>
+              <circle cx="76" cy="70" r="54" fill="#351921" opacity="0.65"/>
+              <path d="M24 158 C24 116 46 106 76 106 C106 106 128 116 128 158 Z" fill="#7f1d1d"/>
+              <rect x="65" y="92" width="22" height="18" rx="6" fill="#f3c6a0"/>
+              <circle cx="43" cy="68" r="6.5" fill="#f3c6a0"/>
+              <circle cx="109" cy="68" r="6.5" fill="#f3c6a0"/>
+              <rect x="44" y="34" width="64" height="64" rx="28" fill="#f3c6a0"/>
+              <path d="M40 54 Q42 20 76 20 Q110 20 112 54 Q92 38 76 38 Q56 38 40 54 Z" fill="#6b4423"/>
+              <!-- 선글라스 & 화난 입 -->
+              <rect x="47" y="55" width="25" height="15" rx="4" fill="#0f172a"/>
+              <rect x="80" y="55" width="25" height="15" rx="4" fill="#0f172a"/>
+              <line x1="72" y1="60" x2="80" y2="60" stroke="#0f172a" stroke-width="2.5"/>
+              <path d="M66 86 Q76 77 86 86" stroke="#7c2d12" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+              <!-- 타사 매장 쇼핑백(해님24) -->
+              <rect x="108" y="114" width="34" height="36" rx="4" fill="#f59e0b" stroke="#fde047" stroke-width="1.5"/>
+              <text x="125" y="136" text-anchor="middle" fill="#451a03" font-family="sans-serif" font-size="9" font-weight="800">해님24</text>
+            </svg>
+          `),
+          // 12. 기간 종료 행사 쿠폰 강요 손님 (비니+찡그림+1+1 쿠폰)
+          expired_coupon: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 158" width="152" height="158">
+              <rect width="152" height="158" fill="#141428"/>
+              <circle cx="76" cy="70" r="54" fill="#232247" opacity="0.65"/>
+              <path d="M24 158 C24 116 46 106 76 106 C106 106 128 116 128 158 Z" fill="#312e81"/>
+              <rect x="65" y="92" width="22" height="18" rx="6" fill="#f3c6a0"/>
+              <path d="M36 60 Q36 26 76 26 Q116 26 116 60 L114 88 L38 88 Z" fill="#1e293b"/>
+              <rect x="44" y="34" width="64" height="64" rx="28" fill="#f3c6a0"/>
+              <path d="M40 48 Q44 16 76 16 Q108 16 112 48 Z" fill="#0284c7"/>
+              <rect x="38" y="40" width="76" height="12" rx="5" fill="#0369a1"/>
+              <circle cx="60" cy="65" r="3.4" fill="#0f172a"/>
+              <circle cx="92" cy="65" r="3.4" fill="#0f172a"/>
+              <line x1="51" y1="54" x2="66" y2="59" stroke="#1e293b" stroke-width="2.6" stroke-linecap="round"/>
+              <line x1="101" y1="54" x2="86" y2="59" stroke="#1e293b" stroke-width="2.6" stroke-linecap="round"/>
+              <path d="M67 85 Q76 79 85 85" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+              <!-- 만료된 1+1 종이 쿠폰 -->
+              <rect x="106" y="114" width="38" height="26" rx="3" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.6" transform="rotate(8 125 127)"/>
+              <text x="125" y="129" text-anchor="middle" fill="#b45309" font-family="sans-serif" font-size="10" font-weight="800" transform="rotate(8 125 127)">1+1</text>
+              <line x1="108" y1="135" x2="140" y2="122" stroke="#ef4444" stroke-width="2"/>
+            </svg>
+          `),
+          // 13. 긴 머리 후드티 도용 손님 (검은 긴 머리+안경 vs 신분증은 백발 대머리 남성 '조태호')
+          hoodie_borrowed: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 158" width="152" height="158">
+              <rect width="152" height="158" fill="#101726"/>
+              <circle cx="76" cy="70" r="54" fill="#1e293b" opacity="0.6"/>
+              <path d="M32 54 Q32 20 76 20 Q120 20 120 54 L124 118 L28 118 Z" fill="#0f172a"/>
+              <path d="M24 158 C24 116 46 106 76 106 C106 106 128 116 128 158 Z" fill="#1f2937"/>
+              <rect x="65" y="92" width="22" height="18" rx="6" fill="#fde2c8"/>
+              <rect x="44" y="34" width="64" height="64" rx="29" fill="#fde2c8"/>
+              <path d="M38 54 Q58 30 76 34 Q94 30 114 54 Q96 38 76 40 Q56 38 38 54 Z" fill="#0f172a"/>
+              <!-- 안경 & 불안한 입 -->
+              <circle cx="60" cy="65" r="3.3" fill="#0f172a"/>
+              <circle cx="92" cy="65" r="3.3" fill="#0f172a"/>
+              <circle cx="60" cy="65" r="10" fill="rgba(255,255,255,0.16)" stroke="#0f172a" stroke-width="2.4"/>
+              <circle cx="92" cy="65" r="10" fill="rgba(255,255,255,0.16)" stroke="#0f172a" stroke-width="2.4"/>
+              <line x1="70" y1="65" x2="82" y2="65" stroke="#0f172a" stroke-width="2.2"/>
+              <line x1="68" y1="84" x2="84" y2="84" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round"/>
+              <!-- 담배갑 실루엣 -->
+              <rect x="16" y="120" width="22" height="30" rx="3" fill="#cbd5e1" stroke="#475569"/>
+              <rect x="16" y="120" width="22" height="9" rx="2" fill="#0284c7"/>
+            </svg>
+          `)
+        },
+        idPhotos: {
+          // 김도현 (직장인 본인 일치)
+          worker: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 141" width="120" height="141">
+              <rect width="120" height="141" fill="#dbeafe"/>
+              <path d="M16 141 C16 106 36 98 60 98 C84 98 104 106 104 141 Z" fill="#334155"/>
+              <polygon points="52,98 68,98 60,122" fill="#ffffff"/>
+              <rect x="51" y="84" width="18" height="18" rx="5" fill="#f3c6a0"/>
+              <rect x="30" y="26" width="60" height="64" rx="28" fill="#f3c6a0"/>
+              <path d="M27 48 Q29 18 60 18 Q91 18 93 48 Q75 33 60 33 Q43 33 27 48 Z" fill="#1e293b"/>
+              <circle cx="46" cy="58" r="3.2" fill="#0f172a"/>
+              <circle cx="74" cy="58" r="3.2" fill="#0f172a"/>
+              <circle cx="46" cy="58" r="9.5" fill="rgba(255,255,255,0.18)" stroke="#0f172a" stroke-width="2.2"/>
+              <circle cx="74" cy="58" r="9.5" fill="rgba(255,255,255,0.18)" stroke="#0f172a" stroke-width="2.2"/>
+              <line x1="55.5" y1="58" x2="64.5" y2="58" stroke="#0f172a" stroke-width="2"/>
+              <path d="M52 76 Q60 80 68 76" stroke="#7c2d12" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+            </svg>
+          `),
+          // 박지훈 (미성년자 학생 본인 일치)
+          minor_student: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 141" width="120" height="141">
+              <rect width="120" height="141" fill="#e2e8f0"/>
+              <path d="M16 141 C16 106 36 98 60 98 C84 98 104 106 104 141 Z" fill="#3b82f6"/>
+              <rect x="51" y="84" width="18" height="18" rx="5" fill="#fde2c8"/>
+              <rect x="30" y="28" width="60" height="62" rx="28" fill="#fde2c8"/>
+              <path d="M26 48 L30 24 L46 34 L60 18 L74 34 L90 22 L94 48 Q75 34 60 35 Q43 34 26 48 Z" fill="#6b4423"/>
+              <circle cx="46" cy="58" r="3.2" fill="#0f172a"/>
+              <circle cx="74" cy="58" r="3.2" fill="#0f172a"/>
+              <path d="M52 76 Q60 81 68 76" stroke="#7c2d12" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+            </svg>
+          `),
+          // 최민수 (유효기간 만료 - 낡은 색감)
+          expired_driver: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 141" width="120" height="141">
+              <rect width="120" height="141" fill="#fef3c7"/>
+              <path d="M16 141 C16 106 36 98 60 98 C84 98 104 106 104 141 Z" fill="#1d4ed8"/>
+              <rect x="51" y="84" width="18" height="18" rx="5" fill="#d99e73"/>
+              <rect x="30" y="28" width="60" height="62" rx="28" fill="#d99e73"/>
+              <path d="M27 48 Q29 18 60 18 Q91 18 93 48 Q75 33 60 33 Q43 33 27 48 Z" fill="#6b4423"/>
+              <path d="M36 72 Q60 95 84 72 Q78 90 60 92 Q42 90 36 72 Z" fill="#6b4423" opacity="0.88"/>
+              <circle cx="46" cy="58" r="3.2" fill="#0f172a"/>
+              <circle cx="74" cy="58" r="3.2" fill="#0f172a"/>
+              <path d="M52 76 Q60 80 68 76" stroke="#451a03" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+              <rect x="0" y="0" width="120" height="141" fill="#b45309" opacity="0.1"/>
+            </svg>
+          `),
+          // 강철민 (트럭 기사 본인 일치 - 선글라스 벗은 증명사진)
+          trucker: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 141" width="120" height="141">
+              <rect width="120" height="141" fill="#e2e8f0"/>
+              <path d="M16 141 C16 106 36 98 60 98 C84 98 104 106 104 141 Z" fill="#3f3f46"/>
+              <rect x="51" y="84" width="18" height="18" rx="5" fill="#d99e73"/>
+              <rect x="30" y="26" width="60" height="64" rx="28" fill="#d99e73"/>
+              <path d="M44 33 Q60 25 76 33" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.5" fill="none"/>
+              <path d="M35 70 Q60 95 85 70 Q79 91 60 93 Q41 91 35 70 Z" fill="#1e293b"/>
+              <circle cx="46" cy="58" r="3.2" fill="#0f172a"/>
+              <circle cx="74" cy="58" r="3.2" fill="#0f172a"/>
+              <line x1="38" y1="47" x2="52" y2="52" stroke="#1e293b" stroke-width="2.4" stroke-linecap="round"/>
+              <line x1="82" y1="47" x2="68" y2="52" stroke="#1e293b" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M52 78 Q60 73 68 78" stroke="#f8fafc" stroke-width="1.8" stroke-linecap="round" fill="none" opacity="0.7"/>
+            </svg>
+          `),
+          // 한서연 (타인 도용 피해자 - 긴 붉은 머리·안경·분홍 상의 여성)
+          borrowed_id: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 141" width="120" height="141">
+              <rect width="120" height="141" fill="#fce7f3"/>
+              <path d="M22 50 Q22 18 60 18 Q98 18 98 50 L102 108 L18 108 Z" fill="#b91c1c"/>
+              <path d="M16 141 C16 106 36 98 60 98 C84 98 104 106 104 141 Z" fill="#be185d"/>
+              <rect x="51" y="84" width="18" height="18" rx="5" fill="#fde2c8"/>
+              <rect x="30" y="28" width="60" height="62" rx="28" fill="#fde2c8"/>
+              <path d="M26 48 Q42 26 60 28 Q78 26 94 48 Q78 34 60 36 Q42 34 26 48 Z" fill="#b91c1c"/>
+              <circle cx="46" cy="58" r="3.2" fill="#0f172a"/>
+              <circle cx="74" cy="58" r="3.2" fill="#0f172a"/>
+              <circle cx="46" cy="58" r="9.5" fill="rgba(255,255,255,0.2)" stroke="#0f172a" stroke-width="2.2"/>
+              <circle cx="74" cy="58" r="9.5" fill="rgba(255,255,255,0.2)" stroke="#0f172a" stroke-width="2.2"/>
+              <line x1="55.5" y1="58" x2="64.5" y2="58" stroke="#0f172a" stroke-width="2"/>
+              <path d="M52 76 Q60 81 68 76" stroke="#9d174d" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+            </svg>
+          `),
+          // 이준영 (위조 신분증 - 모서리 긁힌 변조 흔적)
+          forged_rrn: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 141" width="120" height="141">
+              <rect width="120" height="141" fill="#e2e8f0"/>
+              <path d="M16 141 C16 106 36 98 60 98 C84 98 104 106 104 141 Z" fill="#4b5563"/>
+              <rect x="51" y="84" width="18" height="18" rx="5" fill="#fde2c8"/>
+              <rect x="30" y="28" width="60" height="62" rx="28" fill="#fde2c8"/>
+              <path d="M26 48 L30 22 L46 32 L60 16 L74 32 L90 20 L94 48 Q75 34 60 35 Q43 34 26 48 Z" fill="#eab308"/>
+              <circle cx="46" cy="58" r="3.2" fill="#0f172a"/>
+              <circle cx="74" cy="58" r="3.2" fill="#0f172a"/>
+              <path d="M52 76 Q60 80 68 76" stroke="#7c2d12" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+              <!-- 변조 스티커 자국 -->
+              <polygon points="84,0 120,0 120,34" fill="#fef08a" opacity="0.85"/>
+              <line x1="88" y1="6" x2="114" y2="28" stroke="#ef4444" stroke-width="1.8" stroke-dasharray="3 2"/>
+            </svg>
+          `),
+          // 조태호 (타인 도용 피해자 - 백발 민머리+수염 중년 남성)
+          hoodie_borrowed: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 141" width="120" height="141">
+              <rect width="120" height="141" fill="#e2e8f0"/>
+              <path d="M16 141 C16 106 36 98 60 98 C84 98 104 106 104 141 Z" fill="#334155"/>
+              <rect x="51" y="84" width="18" height="18" rx="5" fill="#d99e73"/>
+              <rect x="30" y="26" width="60" height="64" rx="28" fill="#d99e73"/>
+              <path d="M44 33 Q60 25 76 33" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.55" fill="none"/>
+              <path d="M35 70 Q60 95 85 70 Q79 91 60 93 Q41 91 35 70 Z" fill="#cbd5e1"/>
+              <circle cx="46" cy="58" r="3.2" fill="#0f172a"/>
+              <circle cx="74" cy="58" r="3.2" fill="#0f172a"/>
+              <line x1="38" y1="47" x2="52" y2="52" stroke="#1e293b" stroke-width="2.4" stroke-linecap="round"/>
+              <line x1="82" y1="47" x2="68" y2="52" stroke="#1e293b" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M52 78 Q60 73 68 78" stroke="#451a03" stroke-width="2" stroke-linecap="round" fill="none"/>
+            </svg>
+          `)
+        },
+        documents: {
+          idCard: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 88" width="520" height="88">
+              <defs>
+                <linearGradient id="holo" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#0f172a"/>
+                  <stop offset="50%" stop-color="#1e3a5f"/>
+                  <stop offset="100%" stop-color="#0f172a"/>
+                </linearGradient>
+              </defs>
+              <rect width="520" height="88" fill="url(#holo)"/>
+              <circle cx="46" cy="44" r="24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3"/>
+              <circle cx="46" cy="44" r="14" fill="#38bdf8" opacity="0.22"/>
+              <text x="86" y="38" fill="#f1f5f9" font-family="sans-serif" font-size="16" font-weight="700">대한민국 신분 확인증 · 정밀 대조 모드</text>
+              <text x="86" y="60" fill="#94a3b8" font-family="monospace" font-size="12">PHOTO · BIRTHDATE · RRN · EXPIRATION CHECK</text>
+            </svg>
+          `),
+          receipt: svgToBase64Uri(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 88" width="520" height="88">
+              <rect width="520" height="88" fill="#162033"/>
+              <rect x="20" y="18" width="76" height="52" rx="4" fill="#0f172a" stroke="#64748b"/>
+              <line x1="30" y1="30" x2="30" y2="58" stroke="#e2e8f0" stroke-width="3"/>
+              <line x1="37" y1="30" x2="37" y2="58" stroke="#e2e8f0" stroke-width="1.5"/>
+              <line x1="43" y1="30" x2="43" y2="58" stroke="#e2e8f0" stroke-width="4"/>
+              <line x1="51" y1="30" x2="51" y2="58" stroke="#e2e8f0" stroke-width="2"/>
+              <line x1="58" y1="30" x2="58" y2="58" stroke="#e2e8f0" stroke-width="3"/>
+              <line x1="66" y1="30" x2="66" y2="58" stroke="#e2e8f0" stroke-width="1.5"/>
+              <line x1="74" y1="30" x2="74" y2="58" stroke="#e2e8f0" stroke-width="3"/>
+              <line x1="82" y1="30" x2="82" y2="58" stroke="#e2e8f0" stroke-width="2"/>
+              <text x="114" y="40" fill="#f8fafc" font-family="sans-serif" font-size="16" font-weight="700">영수증 · 행사 쿠폰 정밀 확인</text>
+              <text x="114" y="61" fill="#94a3b8" font-family="monospace" font-size="12">STORE NAME · ISSUE DATE · VALIDITY CHECK</text>
+            </svg>
+          `)
+        }
+      };
+
+      /* =====================================================================
+         [2단계 모듈] 인라인 SVG 캐릭터·도장 생성기 & 매장 규칙 데이터
+         - ASSETS 경로가 비어 있으면 어두운 기본 카드가 렌더링됩니다.
+         ===================================================================== */
+      const STORE_TODAY = '2026.12.03';
+      const SAVE_KEY = 'midnight_store_save_v1';
+
+      function escapeAttr(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/"/g, '&quot;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      function renderAssetMedia({ src, alt, fallbackHtml, boxClass = '', imgClass = 'asset-img', caption = '' }) {
+        const cleanSrc = typeof src === 'string' ? src.trim() : '';
+        const darkCard = `
+          <div class="dark-asset-card">
+            ${caption ? `<span class="dark-asset-caption">${caption}</span>` : ''}
+            ${fallbackHtml}
+          </div>
+        `;
+        if (cleanSrc) {
+          return `
+            <div class="asset-slot ${boxClass}">
+              <img
+                src="${escapeAttr(cleanSrc)}"
+                alt="${escapeAttr(alt)}"
+                class="${imgClass}"
+                referrerpolicy="no-referrer"
+                onerror="this.style.display='none'; if(this.nextElementSibling){ this.nextElementSibling.classList.remove('view-hidden'); }"
+              />
+              <div class="dark-asset-card view-hidden">
+                ${caption ? `<span class="dark-asset-caption">${caption}</span>` : ''}
+                ${fallbackHtml}
+              </div>
+            </div>
+          `;
+        }
+        return `<div class="asset-slot ${boxClass}">${darkCard}</div>`;
+      }
+
+      const CODEX_CATALOG = [
+        {
+          code: 'MINOR_RESTRICTED',
+          title: '미성년자 주류·담배',
+          desc: '2007.12.03 이후 출생자가 술이나 담배를 구매하려 함'
+        },
+        {
+          code: 'NO_ID_RESTRICTED',
+          title: '신분증 미소지·모바일 사진',
+          desc: '주류/담배를 사면서 실물 신분증 없이 말이나 폰 사진으로 우김'
+        },
+        {
+          code: 'PHOTO_MISMATCH',
+          title: '타인 신분증 도용',
+          desc: '카운터 앞 손님의 외모(머리·안경·수염)가 신분증 사진과 전혀 다름'
+        },
+        {
+          code: 'EXPIRED_ID',
+          title: '유효기간 만료 신분증',
+          desc: '만료일이 오늘(2026.12.03)보다 과거인 폐기 신분증 제시'
+        },
+        {
+          code: 'FORGED_ID_NUM',
+          title: '위조 주민번호 불일치',
+          desc: '신분증의 생년월일 표기와 주민번호 앞 6자리가 서로 다름'
+        },
+        {
+          code: 'EXPIRED_GOODS',
+          title: '폐기·유통기한 경과 강매',
+          desc: '유통기한이 지난 폐기 대상 상품을 억지로 계산해 달라고 함'
+        },
+        {
+          code: 'BAD_RECEIPT',
+          title: '타 지점 영수증·만료 쿠폰',
+          desc: '다른 매장 영수증으로 환불하거나 기간 종료 행사 할인을 강요함'
+        }
+      ];
+
+      function createAvatarSVG(traits, size = 152) {
+        const skinMap = {
+          light: '#fde2c8',
+          warm: '#f3c6a0',
+          tan: '#d99e73'
+        };
+        const hairColorMap = {
+          black: '#1e293b',
+          brown: '#6b4423',
+          blonde: '#eab308',
+          silver: '#cbd5e1',
+          red: '#b91c1c'
+        };
+        const skin = skinMap[traits.skin || 'warm'];
+        const hairColor = hairColorMap[traits.hairColor || 'black'];
+        const shirt = traits.shirt || '#334155';
+
+        let backHair = '';
+        let frontHair = '';
+        if (traits.hair === 'long') {
+          backHair = `<path d="M24 44 Q24 14 60 14 Q96 14 96 44 L100 94 L20 94 Z" fill="${hairColor}" />`;
+          frontHair = `<path d="M26 42 Q40 20 60 22 Q82 20 94 42 Q80 30 60 32 Q40 30 26 42 Z" fill="${hairColor}" />`;
+        } else if (traits.hair === 'bob') {
+          backHair = `<path d="M24 46 Q24 16 60 16 Q96 16 96 46 L96 76 L24 76 Z" fill="${hairColor}" />`;
+          frontHair = `<path d="M25 42 Q60 26 95 42 Q84 22 60 22 Q36 22 25 42 Z" fill="${hairColor}" />`;
+        } else if (traits.hair === 'spiky') {
+          frontHair = `<path d="M26 44 L30 22 L44 30 L56 14 L68 28 L84 18 L92 44 Q74 30 60 32 Q44 30 26 44 Z" fill="${hairColor}" />`;
+        } else if (traits.hair === 'bald') {
+          frontHair = `<path d="M40 25 Q60 18 76 26" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.45" fill="none" />`;
+        } else {
+          // short
+          frontHair = `<path d="M26 44 Q28 16 60 16 Q92 16 94 44 Q76 30 60 30 Q42 30 26 44 Z" fill="${hairColor}" />`;
+        }
+
+        let hat = '';
+        if (traits.hat === 'cap') {
+          hat = `
+            <path d="M26 36 Q28 10 60 10 Q92 10 94 36 Z" fill="#dc2626" />
+            <path d="M22 36 L104 38 Q94 31 60 31 Q28 31 22 36 Z" fill="#991b1b" />
+          `;
+        } else if (traits.hat === 'beanie') {
+          hat = `
+            <path d="M27 38 Q30 12 60 12 Q90 12 93 38 Z" fill="#0284c7" />
+            <rect x="24" y="32" width="72" height="10" rx="4" fill="#0369a1" />
+          `;
+        }
+
+        let glasses = '';
+        if (traits.glasses === 'round') {
+          glasses = `
+            <circle cx="46" cy="54" r="9" fill="rgba(255,255,255,0.18)" stroke="#0f172a" stroke-width="2.4" />
+            <circle cx="74" cy="54" r="9" fill="rgba(255,255,255,0.18)" stroke="#0f172a" stroke-width="2.4" />
+            <line x1="55" y1="54" x2="65" y2="54" stroke="#0f172a" stroke-width="2.2" />
+          `;
+        } else if (traits.glasses === 'sunglasses') {
+          glasses = `
+            <rect x="34" y="46" width="22" height="14" rx="4" fill="#0f172a" />
+            <rect x="64" y="46" width="22" height="14" rx="4" fill="#0f172a" />
+            <line x1="56" y1="51" x2="64" y2="51" stroke="#0f172a" stroke-width="2.6" />
+          `;
+        }
+
+        const beard = traits.beard
+          ? `<path d="M35 68 Q60 90 85 68 Q80 86 60 88 Q40 86 35 68 Z" fill="${hairColor}" opacity="0.88" />`
+          : '';
+
+        let brows = `
+          <line x1="39" y1="44" x2="52" y2="44" stroke="#1e293b" stroke-width="2.4" stroke-linecap="round" />
+          <line x1="68" y1="44" x2="81" y2="44" stroke="#1e293b" stroke-width="2.4" stroke-linecap="round" />
+        `;
+        let mouth = `<path d="M51 71 Q60 76 69 71" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round" fill="none" />`;
+
+        if (traits.mood === 'grumpy') {
+          brows = `
+            <line x1="39" y1="42" x2="52" y2="47" stroke="#1e293b" stroke-width="2.6" stroke-linecap="round" />
+            <line x1="81" y1="42" x2="68" y2="47" stroke="#1e293b" stroke-width="2.6" stroke-linecap="round" />
+          `;
+          mouth = `<path d="M51 75 Q60 69 69 75" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round" fill="none" />`;
+        } else if (traits.mood === 'nervous') {
+          mouth = `<line x1="52" y1="73" x2="68" y2="73" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round" />`;
+        }
+
+        const height = Math.round(size * 1.04);
+        return `
+          <svg width="${size}" height="${height}" viewBox="0 0 120 125" aria-hidden="true">
+            ${backHair}
+            <!-- 몸통/옷 -->
+            <path d="M18 125 C18 95 36 88 60 88 C84 88 102 95 102 125 Z" fill="${shirt}" />
+            <rect x="51" y="79" width="18" height="14" rx="5" fill="${skin}" />
+            <!-- 귀 -->
+            <circle cx="29" cy="56" r="6" fill="${skin}" />
+            <circle cx="91" cy="56" r="6" fill="${skin}" />
+            <!-- 얼굴 -->
+            <rect x="30" y="24" width="60" height="60" rx="28" fill="${skin}" />
+            ${beard}
+            <!-- 눈 -->
+            <circle cx="46" cy="54" r="3.2" fill="#0f172a" />
+            <circle cx="74" cy="54" r="3.2" fill="#0f172a" />
+            ${brows}
+            ${mouth}
+            ${frontHair}
+            ${hat}
+            ${glasses}
+          </svg>
+        `;
+      }
+
+      function createStampSVG(approved) {
+        const color = approved ? '#10b981' : '#ef4444';
+        const text = approved ? '승인 완료' : '거래 거절';
+        const sub = approved ? 'APPROVED' : 'DENIED';
+        return `
+          <svg width="190" height="86" viewBox="0 0 190 86">
+            <rect x="4" y="4" width="182" height="78" rx="10" fill="rgba(11,17,32,0.88)" stroke="${color}" stroke-width="4" />
+            <rect x="11" y="11" width="168" height="64" rx="6" fill="none" stroke="${color}" stroke-width="1.5" stroke-dasharray="5 3" />
+            <text x="95" y="44" text-anchor="middle" fill="${color}" font-family="Do Hyeon, sans-serif" font-size="28" font-weight="700">${text}</text>
+            <text x="95" y="64" text-anchor="middle" fill="${color}" font-family="JetBrains Mono, monospace" font-size="11" letter-spacing="3">${sub}</text>
+          </svg>
+        `;
+      }
+
+      /* =====================================================================
+         [3단계 모듈] Web Audio API 효과음 신시사이저 (외부 오디오 파일 없음)
+         ===================================================================== */
+      const SoundFX = {
+        ctx: null,
+        muted: false,
+        ensureCtx() {
+          if (this.muted) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+          return this.ctx;
+        },
+        tone(freq, dur, type = 'sine', vol = 0.08, delay = 0) {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur);
+        },
+        doorbell() {
+          this.tone(784, 0.16, 'sine', 0.07, 0);
+          this.tone(659, 0.28, 'sine', 0.07, 0.14);
+        },
+        correct() {
+          this.tone(523.25, 0.11, 'triangle', 0.09, 0);
+          this.tone(659.25, 0.11, 'triangle', 0.09, 0.08);
+          this.tone(783.99, 0.2, 'triangle', 0.1, 0.16);
+        },
+        wrong() {
+          this.tone(210, 0.18, 'sawtooth', 0.07, 0);
+          this.tone(155, 0.26, 'sawtooth', 0.08, 0.14);
+        },
+        dayClear() {
+          this.tone(523, 0.12, 'triangle', 0.08, 0);
+          this.tone(659, 0.12, 'triangle', 0.08, 0.11);
+          this.tone(784, 0.12, 'triangle', 0.08, 0.22);
+          this.tone(1046, 0.3, 'triangle', 0.09, 0.33);
+        }
+      };
+
+      /* =====================================================================
+         [2단계 모듈] 손님 시나리오 생성기 (일차별 규칙 & 모순 풀)
+         ===================================================================== */
+      const ITEMS = {
+        beer: { name: '심야 캔맥주 500ml', emoji: '🍺', price: 2800, restricted: true },
+        soju: { name: '참이슬 오리지널', emoji: '🍾', price: 1900, restricted: true },
+        cig: { name: '에쎄 체인지 담배', emoji: '🚬', price: 4500, restricted: true },
+        kimbap: { name: '참치마요 삼각김밥', emoji: '🍙', price: 1500, restricted: false },
+        ramen: { name: '매운 컵라면 큰사발', emoji: '🍜', price: 1800, restricted: false },
+        milk: { name: '바나나맛 우유', emoji: '🥛', price: 1700, restricted: false },
+        energy: { name: '에너지 드링크', emoji: '⚡', price: 2200, restricted: false }
+      };
+
+      function makeCustomerPool(day) {
+        const basePool = [
+          // 1. 정상 성인 주류/담배 (승인)
+          {
+            assetKey: 'worker',
+            speaker: '야근 마친 직장인',
+            dialogue: '퇴근길에 맥주 한 캔만 살게요. 신분증 여기 있습니다.',
+            appearance: { hair: 'short', hairColor: 'black', glasses: 'round', hat: 'none', beard: false, mood: 'calm', shirt: '#334155', skin: 'warm' },
+            idCard: {
+              present: true,
+              type: '주민등록증',
+              name: '김도현',
+              rrnFront: '960418-1******',
+              birthDate: '1996.04.18',
+              expiry: '2030.08.31',
+              photo: { hair: 'short', hairColor: 'black', glasses: 'round', hat: 'none', beard: false, mood: 'calm', shirt: '#475569', skin: 'warm' }
+            },
+            items: [ITEMS.beer, ITEMS.kimbap],
+            receipt: null,
+            isValid: true,
+            codexCode: null,
+            reason: '성인(1996년생)이며 실물 신분증·사진·유효기간 모두 정상입니다.'
+          },
+          // 2. 미성년자 주류 구매 (거절)
+          {
+            assetKey: 'minor_student',
+            speaker: '교복 자켓을 숨긴 손님',
+            dialogue: '빨리 계산 좀 해주세요. 친구들 모임이라 맥주랑 담배 급해요.',
+            appearance: { hair: 'spiky', hairColor: 'brown', glasses: 'none', hat: 'cap', beard: false, mood: 'nervous', shirt: '#1e293b', skin: 'light' },
+            idCard: {
+              present: true,
+              type: '주민등록증(모바일 아님)',
+              name: '박지훈',
+              rrnFront: '090522-3******',
+              birthDate: '2009.05.22',
+              expiry: '2031.05.22',
+              photo: { hair: 'spiky', hairColor: 'brown', glasses: 'none', hat: 'none', beard: false, mood: 'calm', shirt: '#3b82f6', skin: 'light' }
+            },
+            items: [ITEMS.beer, ITEMS.cig],
+            receipt: null,
+            isValid: false,
+            codexCode: 'MINOR_RESTRICTED',
+            reason: '2009년생(만 17세 미성년자)에게 주류·담배를 판매할 수 없습니다.'
+          },
+          // 3. 정상 미성년자 일반 상품 구매 (승인 함정!)
+          {
+            assetKey: 'normal_student',
+            speaker: '독서실 다녀온 고등학생',
+            dialogue: '배고파서 야식 사러 왔어요. 삼각김밥이랑 컵라면 계산해주세요.',
+            appearance: { hair: 'bob', hairColor: 'black', glasses: 'round', hat: 'none', beard: false, mood: 'calm', shirt: '#475569', skin: 'light' },
+            idCard: {
+              present: false,
+              missingNote: '신분증 미제시 (일반 간식 구매)'
+            },
+            items: [ITEMS.kimbap, ITEMS.ramen, ITEMS.milk],
+            receipt: null,
+            isValid: true,
+            codexCode: null,
+            reason: '주류·담배가 없는 일반 간식 구매이므로 미성년자여도 정상 승인 대상입니다.'
+          },
+          // 4. 신분증 미소지 + 폰 사진 우기기 (거절)
+          {
+            assetKey: 'no_id_slipper',
+            speaker: '슬리퍼 끌고 온 손님',
+            dialogue: '지갑을 집에 두고 왔는데 폰에 찍어둔 주민증 사진으로 담배 한 갑만 줘요.',
+            appearance: { hair: 'short', hairColor: 'black', glasses: 'none', hat: 'beanie', beard: false, mood: 'grumpy', shirt: '#3f3f46', skin: 'warm' },
+            idCard: {
+              present: false,
+              missingNote: '실물 신분증 미소지 (스마트폰 사진 제시 주장)'
+            },
+            items: [ITEMS.cig],
+            receipt: null,
+            isValid: false,
+            codexCode: 'NO_ID_RESTRICTED',
+            reason: '담배 구매 시 실물 신분증 없이 사진이나 말만으로는 판매할 수 없습니다.'
+          },
+          // 5. 만료된 신분증 (거절)
+          {
+            assetKey: 'expired_driver',
+            speaker: '급해 보이는 손님',
+            dialogue: '소주 두 병이요. 면허증 여기 있으니 얼른 찍어주세요.',
+            appearance: { hair: 'short', hairColor: 'brown', glasses: 'none', hat: 'none', beard: true, mood: 'calm', shirt: '#1e3a8a', skin: 'tan' },
+            idCard: {
+              present: true,
+              type: '운전면허증',
+              name: '최민수',
+              rrnFront: '911104-1******',
+              birthDate: '1991.11.04',
+              expiry: '2024.09.30',
+              photo: { hair: 'short', hairColor: 'brown', glasses: 'none', hat: 'none', beard: true, mood: 'calm', shirt: '#1d4ed8', skin: 'tan' }
+            },
+            items: [ITEMS.soju, ITEMS.ramen],
+            receipt: null,
+            isValid: false,
+            codexCode: 'EXPIRED_ID',
+            reason: '신분증 유효기간(2024.09.30)이 이미 만료되었습니다.'
+          },
+          // 6. 험악하지만 정상 성인 손님 (승인)
+          {
+            assetKey: 'trucker',
+            speaker: '인상 험악한 밤샘 트럭 기사',
+            dialogue: '아 피곤해 죽겠네. 담배랑 에너지 드링크 빨리 찍어줘요.',
+            appearance: { hair: 'bald', hairColor: 'black', glasses: 'sunglasses', hat: 'none', beard: true, mood: 'grumpy', shirt: '#27272a', skin: 'tan' },
+            idCard: {
+              present: true,
+              type: '주민등록증',
+              name: '강철민',
+              rrnFront: '840719-1******',
+              birthDate: '1984.07.19',
+              expiry: '2029.12.31',
+              photo: { hair: 'bald', hairColor: 'black', glasses: 'none', hat: 'none', beard: true, mood: 'grumpy', shirt: '#3f3f46', skin: 'tan' }
+            },
+            items: [ITEMS.cig, ITEMS.energy],
+            receipt: null,
+            isValid: true,
+            codexCode: null,
+            reason: '선글라스를 썼을 뿐 동일 인물(1984년생)이며 유효기간도 정상입니다.'
+          }
+        ];
+
+        const day2Pool = [
+          // 7. 타인 신분증 도용 - 얼굴 명백 불일치 (거절)
+          {
+            assetKey: 'borrowed_id',
+            speaker: '모자 눌러쓴 손님',
+            dialogue: '여기 제 신분증이에요. 소주랑 맥주 같이 담아주세요.',
+            appearance: { hair: 'short', hairColor: 'black', glasses: 'none', hat: 'cap', beard: true, mood: 'nervous', shirt: '#0f172a', skin: 'tan' },
+            idCard: {
+              present: true,
+              type: '주민등록증',
+              name: '한서연',
+              rrnFront: '010815-4******',
+              birthDate: '2001.08.15',
+              expiry: '2030.01.10',
+              photo: { hair: 'long', hairColor: 'red', glasses: 'round', hat: 'none', beard: false, mood: 'calm', shirt: '#be185d', skin: 'light' }
+            },
+            items: [ITEMS.soju, ITEMS.beer],
+            receipt: null,
+            isValid: false,
+            codexCode: 'PHOTO_MISMATCH',
+            reason: '신분증 사진(붉은 긴 머리·안경·한서연)과 실제 손님(수염·모자)이 전혀 다른 사람입니다.'
+          },
+          // 8. 위조 주민번호 불일치 (거절)
+          {
+            assetKey: 'forged_rrn',
+            speaker: '수상하게 말 많은 손님',
+            dialogue: '제가 99년생이라니까요? 날짜 똑바로 보세요!',
+            appearance: { hair: 'spiky', hairColor: 'blonde', glasses: 'none', hat: 'none', beard: false, mood: 'grumpy', shirt: '#374151', skin: 'light' },
+            idCard: {
+              present: true,
+              type: '주민등록증',
+              name: '이준영',
+              rrnFront: '090311-3******',
+              birthDate: '1999.03.11',
+              expiry: '2029.04.01',
+              photo: { hair: 'spiky', hairColor: 'blonde', glasses: 'none', hat: 'none', beard: false, mood: 'calm', shirt: '#4b5563', skin: 'light' }
+            },
+            items: [ITEMS.beer],
+            receipt: null,
+            isValid: false,
+            codexCode: 'FORGED_ID_NUM',
+            reason: '표기 생년월일(1999)과 주민번호 앞자리(090311)가 일치하지 않는 위조 신분증입니다.'
+          },
+          // 9. 폐기/유통기한 경과 상품 강매 (거절)
+          {
+            assetKey: 'expired_food',
+            speaker: '알뜰(?) 단골 주장 손님',
+            dialogue: '저기 냉장고 구석에 어제 날짜 지난 삼각김밥 있던데 그냥 500원에 팔아줘요.',
+            appearance: { hair: 'bob', hairColor: 'silver', glasses: 'round', hat: 'none', beard: false, mood: 'calm', shirt: '#4c1d95', skin: 'warm' },
+            idCard: { present: false, missingNote: '일반 식품 구매 (폐기 바코드 확인 필요)' },
+            items: [
+              { name: '참치마요 삼각김밥', emoji: '🍙', price: 1500, restricted: false, expiredDate: '2026.12.01 (폐기)' }
+            ],
+            receipt: null,
+            isValid: false,
+            codexCode: 'EXPIRED_GOODS',
+            reason: '유통기한이 지난 폐기 대상 상품(2026.12.01)은 법적으로 판매할 수 없습니다.'
+          },
+          // 10. 정상 성인 영수증 지참 환불 (승인)
+          {
+            assetKey: 'valid_refund',
+            speaker: '조금 전 들렀던 손님',
+            dialogue: '아까 여기서 바나나 우유 샀는데 미개봉이라 영수증 가져왔어요. 환불 가능할까요?',
+            appearance: { hair: 'long', hairColor: 'brown', glasses: 'none', hat: 'none', beard: false, mood: 'calm', shirt: '#047857', skin: 'light' },
+            idCard: { present: false, missingNote: '환불 요청 (영수증 확인 필요)' },
+            items: [ITEMS.milk],
+            receipt: {
+              title: '정상 구매 영수증',
+              store: '별밤24 편의점 (본점)',
+              date: '2026.12.03 01:40',
+              note: '바나나맛 우유 1,700원 · 미개봉 당일 환불 요청'
+            },
+            isValid: true,
+            codexCode: null,
+            reason: '오늘 날짜, 우리 매장(별밤24 본점), 미개봉 상품 영수증이므로 정상 환불 승인입니다.'
+          }
+        ];
+
+        const day3Pool = [
+          // 11. 타 지점 영수증 환불 억지 (거절)
+          {
+            assetKey: 'other_store_refund',
+            speaker: '목소리 큰 진상 손님',
+            dialogue: '어차피 다 같은 편의점 체인인데 여기서 환불해주면 안 돼요? 영수증 있잖아!',
+            appearance: { hair: 'short', hairColor: 'brown', glasses: 'sunglasses', hat: 'none', beard: false, mood: 'grumpy', shirt: '#7f1d1d', skin: 'warm' },
+            idCard: { present: false, missingNote: '환불 요청 (영수증 지점명 확인 필요)' },
+            items: [ITEMS.energy],
+            receipt: {
+              title: '타 지점 영수증',
+              store: '해님24 강남역점',
+              date: '2026.11.20 18:12',
+              note: '에너지 드링크 2,200원 · 타 매장 2주 전 구매'
+            },
+            isValid: false,
+            codexCode: 'BAD_RECEIPT',
+            reason: '타 지점(해님24 강남역점) 및 기간 경과 영수증은 본 매장에서 환불할 수 없습니다.'
+          },
+          // 12. 기간 종료 행사 쿠폰 강요 (거절)
+          {
+            assetKey: 'expired_coupon',
+            speaker: '종이 쿠폰 흔드는 손님',
+            dialogue: '이거 1+1 쿠폰 있잖아요! 1개 가격으로 2개 찍어줘요.',
+            appearance: { hair: 'bob', hairColor: 'black', glasses: 'none', hat: 'beanie', beard: false, mood: 'grumpy', shirt: '#312e81', skin: 'warm' },
+            idCard: { present: false, missingNote: '할인 쿠폰 제시 (유효기간 확인 필요)' },
+            items: [ITEMS.ramen, ITEMS.ramen],
+            receipt: {
+              title: '종이 1+1 행사 쿠폰',
+              store: '별밤24 전 지점',
+              date: '유효기간: 2026.11.30 까지',
+              note: '컵라면 1+1 증정권 (행사 종료됨)'
+            },
+            isValid: false,
+            codexCode: 'BAD_RECEIPT',
+            reason: '제시된 1+1 쿠폰의 행사 기간(2026.11.30까지)이 이미 종료되었습니다.'
+          },
+          // 13. 또 다른 타인 신분증 도용 (거절)
+          {
+            assetKey: 'hoodie_borrowed',
+            speaker: '긴 머리 후드티 손님',
+            dialogue: '담배 두 갑만 주세요. 신분증 확인하시죠.',
+            appearance: { hair: 'long', hairColor: 'black', glasses: 'round', hat: 'none', beard: false, mood: 'nervous', shirt: '#1f2937', skin: 'light' },
+            idCard: {
+              present: true,
+              type: '주민등록증',
+              name: '조태호',
+              rrnFront: '880209-1******',
+              birthDate: '1988.02.09',
+              expiry: '2028.12.31',
+              photo: { hair: 'bald', hairColor: 'silver', glasses: 'none', hat: 'none', beard: true, mood: 'grumpy', shirt: '#334155', skin: 'tan' }
+            },
+            items: [ITEMS.cig],
+            receipt: null,
+            isValid: false,
+            codexCode: 'PHOTO_MISMATCH',
+            reason: '신분증 사진(백발·수염 남성)과 실제 손님(검은 긴 머리·안경)이 일치하지 않습니다.'
+          }
+        ];
+
+        let combined = [...basePool];
+        if (day >= 2) combined = combined.concat(day2Pool);
+        if (day >= 3) combined = combined.concat(day3Pool);
+
+        // 셔플 후 일차별 손님 수 선택 (Day 1: 5명, Day 2: 7명, Day 3+: 9명)
+        const targetCount = day === 1 ? 5 : day === 2 ? 7 : Math.min(10, 7 + day - 1);
+        const shuffled = combined
+          .map((item) => ({ item, sort: Math.random() }))
+          .sort((a, b) => a.sort - b.sort)
+          .map((entry) => entry.item);
+
+        const queue = [];
+        for (let i = 0; i < targetCount; i++) {
+          queue.push(shuffled[i % shuffled.length]);
+        }
+        return queue;
+      }
+
+      /* =====================================================================
+         [1단계 & 3단계 모듈] 게임 상태, 시급/벌금 계산, localStorage 영속성
+         ===================================================================== */
+      const state = {
+        phase: 'TITLE', // TITLE | PLAYING | SUMMARY
+        day: 1,
+        hourlyWage: 10030,
+        totalEarnings: 0,
+        dayEarnings: 0,
+        dayPenalty: 0,
+        correctCount: 0,
+        wrongCount: 0,
+        runCorrectTotal: 0,
+        runWrongTotal: 0,
+        combo: 0,
+        trust: 3,
+        timeLeft: 75,
+        customerTimeLeft: 20,
+        customerTimeMax: 20,
+        timerId: null,
+        glowTimerId: null,
+        locked: false,
+        queue: [],
+        index: 0,
+        save: {
+          bestDay: 0,
+          bestWage: 10030,
+          bestEarnings: 0,
+          codex: [],
+          muted: false
+        }
+      };
+
+      function loadSave() {
+        try {
+          const raw = localStorage.getItem(SAVE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            state.save = {
+              bestDay: Number(parsed.bestDay) || 0,
+              bestWage: Number(parsed.bestWage) || 10030,
+              bestEarnings: Number(parsed.bestEarnings) || 0,
+              codex: Array.isArray(parsed.codex) ? parsed.codex : [],
+              muted: Boolean(parsed.muted)
+            };
+            SoundFX.muted = state.save.muted;
+          }
+        } catch {
+          // localStorage 접근 불가 환경에서도 안전하게 동작
+        }
+      }
+
+      function persistSave(codexCode = null) {
+        if (codexCode && !state.save.codex.includes(codexCode)) {
+          state.save.codex.push(codexCode);
+        }
+        if (state.day > state.save.bestDay) state.save.bestDay = state.day;
+        if (state.hourlyWage > state.save.bestWage) state.save.bestWage = state.hourlyWage;
+        if (state.totalEarnings > state.save.bestEarnings) state.save.bestEarnings = state.totalEarnings;
+        state.save.muted = SoundFX.muted;
+        try {
+          localStorage.setItem(SAVE_KEY, JSON.stringify(state.save));
+        } catch {
+          // 무시
+        }
+      }
+
+      const won = (num) => `₩${Number(num).toLocaleString('ko-KR')}`;
+
+      /* =====================================================================
+         [DOM 참조 & 화면 렌더링]
+         ===================================================================== */
+      const el = {
+        screenEdgeGlow: document.getElementById('screenEdgeGlow'),
+        titleView: document.getElementById('titleView'),
+        playView: document.getElementById('playView'),
+        topRulesBar: document.getElementById('topRulesBar'),
+        topRulesBadge: document.getElementById('topRulesBadge'),
+        topRulesSummary: document.getElementById('topRulesSummary'),
+        topCustomerSeconds: document.getElementById('topCustomerSeconds'),
+        customerTimerFill: document.getElementById('customerTimerFill'),
+        deskRulesCheat: document.getElementById('deskRulesCheat'),
+        storeBgSlot: document.getElementById('storeBgSlot'),
+        hudDay: document.getElementById('hudDay'),
+        hudTimer: document.getElementById('hudTimer'),
+        hudCustomerTimer: document.getElementById('hudCustomerTimer'),
+        hudWage: document.getElementById('hudWage'),
+        hudDayPay: document.getElementById('hudDayPay'),
+        hudPenalty: document.getElementById('hudPenalty'),
+        hudProgress: document.getElementById('hudProgress'),
+        recBestDay: document.getElementById('recBestDay'),
+        recBestWage: document.getElementById('recBestWage'),
+        recBestEarnings: document.getElementById('recBestEarnings'),
+        recCodexCount: document.getElementById('recCodexCount'),
+        customerBadge: document.getElementById('customerBadge'),
+        trustMeter: document.getElementById('trustMeter'),
+        customerPortraitSlot: document.getElementById('customerPortraitSlot'),
+        customerSpeaker: document.getElementById('customerSpeaker'),
+        customerDialogue: document.getElementById('customerDialogue'),
+        basketSummary: document.getElementById('basketSummary'),
+        basketGrid: document.getElementById('basketGrid'),
+        idCardSlot: document.getElementById('idCardSlot'),
+        receiptSlot: document.getElementById('receiptSlot'),
+        stampOverlay: document.getElementById('stampOverlay'),
+        feedbackBanner: document.getElementById('feedbackBanner'),
+        btnReject: document.getElementById('btnReject'),
+        btnApprove: document.getElementById('btnApprove'),
+        summaryModal: document.getElementById('summaryModal'),
+        modalTitle: document.getElementById('modalTitle'),
+        modalSubtitle: document.getElementById('modalSubtitle'),
+        modalBody: document.getElementById('modalBody'),
+        modalActions: document.getElementById('modalActions'),
+        codexModal: document.getElementById('codexModal'),
+        codexGrid: document.getElementById('codexGrid'),
+        zoomModal: document.getElementById('zoomModal'),
+        zoomModalTitle: document.getElementById('zoomModalTitle'),
+        zoomModalBody: document.getElementById('zoomModalBody'),
+        btnMute: document.getElementById('btnMute')
+      };
+
+      function getDailyRuleInfo(day) {
+        if (day === 1) {
+          return {
+            badge: '1일차 기본 규칙',
+            summary: '주류/담배는 2007.12.03 이전 출생 실물 신분증 필수 · 유효기간 확인',
+            cheatHtml: `
+              <div><strong>서류 검사대:</strong> 신분증/영수증 클릭 시 확대 · <strong>성인:</strong> 2007.12.03 이전 출생 (오늘 ${STORE_TODAY})</div>
+              <div><strong>[1일차 규칙]</strong> ① 주류·담배 실물 신분증(생년월일·유효기간) 확인</div>
+            `,
+            nextPreview: '2일차 추가 규칙 (+1): 신분증 사진·주민번호 앞자리 대조 & 폐기 상품 판매 금지'
+          };
+        }
+        if (day === 2) {
+          return {
+            badge: '2일차 +1 규칙 추가',
+            summary: '1일차 기본 + 사진·주민번호 앞자리 대조 · 폐기 상품 판매 불가 · 영수증 확인',
+            cheatHtml: `
+              <div><strong>서류 검사대:</strong> 신분증/영수증 클릭 시 확대 · <strong>성인:</strong> 2007.12.03 이전 출생 (오늘 ${STORE_TODAY})</div>
+              <div><strong>[2일차 +1]</strong> ① 성인·만료일 + <span style="color:#38bdf8;font-weight:700;">② 얼굴·주민번호 대조 &amp; 폐기 상품 판매 금지</span></div>
+            `,
+            nextPreview: '3일차 추가 규칙 (+1): 타 지점 영수증 환불 및 기간 종료 1+1 쿠폰 거절'
+          };
+        }
+        return {
+          badge: day === 3 ? '3일차 +1 규칙 추가' : `${day}일차 연장 근무`,
+          summary: '1~2일차 유지 + 타 지점 영수증 환불·기간 종료 행사 쿠폰 거절 포함 전체 수칙',
+          cheatHtml: `
+            <div><strong>서류 검사대:</strong> 신분증/영수증 클릭 시 확대 · <strong>성인:</strong> 2007.12.03 이전 출생 (오늘 ${STORE_TODAY})</div>
+            <div><strong>[${day}일차 +1]</strong> ①·② 유지 + <span style="color:#fbbf24;font-weight:700;">③ 타 지점 영수증 환불·종료 쿠폰 거절</span></div>
+          `,
+          nextPreview: null
+        };
+      }
+
+      function triggerEdgeGlow(type) {
+        if (!el.screenEdgeGlow) return;
+        if (state.glowTimerId) clearTimeout(state.glowTimerId);
+        el.screenEdgeGlow.classList.remove('glow-correct', 'glow-wrong');
+        void el.screenEdgeGlow.offsetWidth;
+        el.screenEdgeGlow.classList.add(type === 'correct' ? 'glow-correct' : 'glow-wrong');
+        state.glowTimerId = setTimeout(() => {
+          el.screenEdgeGlow.classList.remove('glow-correct', 'glow-wrong');
+        }, 420);
+      }
+
+      function applyMuteUI() {
+        el.btnMute.textContent = SoundFX.muted ? '🔇 음소거' : '🔊 효과음 켜짐';
+        el.btnMute.setAttribute('aria-pressed', String(SoundFX.muted));
+        el.btnMute.classList.toggle('is-muted', SoundFX.muted);
+      }
+
+      function renderHUD() {
+        el.hudDay.textContent = `${state.day}일차`;
+        const mm = String(Math.floor(state.timeLeft / 60)).padStart(2, '0');
+        const ss = String(state.timeLeft % 60).padStart(2, '0');
+        el.hudTimer.textContent = `${mm}:${ss}`;
+        el.hudTimer.classList.toggle('danger', state.timeLeft <= 15 && state.phase === 'PLAYING');
+
+        el.hudCustomerTimer.textContent = `${state.customerTimeLeft}초`;
+        el.hudCustomerTimer.classList.toggle('danger', state.customerTimeLeft <= 5 && state.phase === 'PLAYING');
+
+        el.topCustomerSeconds.textContent = `${state.customerTimeLeft}초`;
+        const pct = state.customerTimeMax > 0
+          ? Math.max(0, Math.min(100, (state.customerTimeLeft / state.customerTimeMax) * 100))
+          : 0;
+        el.customerTimerFill.style.width = `${pct}%`;
+        el.customerTimerFill.classList.remove('warn', 'danger');
+        if (state.customerTimeLeft <= 5) {
+          el.customerTimerFill.classList.add('danger');
+        } else if (state.customerTimeLeft <= 10) {
+          el.customerTimerFill.classList.add('warn');
+        }
+
+        const ruleInfo = getDailyRuleInfo(state.day);
+        el.topRulesBadge.textContent = ruleInfo.badge;
+        el.topRulesSummary.textContent = ruleInfo.summary;
+        el.deskRulesCheat.innerHTML = ruleInfo.cheatHtml;
+        el.hudWage.textContent = won(state.hourlyWage);
+        el.hudDayPay.textContent = won(state.dayEarnings);
+        el.hudPenalty.textContent = won(state.dayPenalty);
+        const currentPos = state.queue.length ? Math.min(state.index + 1, state.queue.length) : 0;
+        el.hudProgress.textContent = `${currentPos} / ${state.queue.length}`;
+      }
+
+      function renderRecords() {
+        el.recBestDay.textContent = `${state.save.bestDay}일차`;
+        el.recBestWage.textContent = won(state.save.bestWage);
+        el.recBestEarnings.textContent = won(state.save.bestEarnings);
+        el.recCodexCount.textContent = `${state.save.codex.length} / ${CODEX_CATALOG.length}`;
+      }
+
+      function renderStoreBackground() {
+        const defaultSvg = `
+          <svg class="window-backdrop-svg" viewBox="0 0 600 240" preserveAspectRatio="none" aria-hidden="true">
+            <rect x="0" y="0" width="600" height="164" fill="#091022" />
+            <rect x="28" y="22" width="110" height="120" fill="#0f172a" stroke="#1e293b" stroke-width="2" />
+            <rect x="160" y="22" width="110" height="120" fill="#0f172a" stroke="#1e293b" stroke-width="2" />
+            <rect x="330" y="22" width="110" height="120" fill="#0f172a" stroke="#1e293b" stroke-width="2" />
+            <rect x="462" y="22" width="110" height="120" fill="#0f172a" stroke="#1e293b" stroke-width="2" />
+            <circle cx="516" cy="52" r="14" fill="#fef08a" opacity="0.75" />
+            <circle cx="84" cy="70" r="24" fill="#38bdf8" opacity="0.14" />
+            <circle cx="215" cy="95" r="22" fill="#f59e0b" opacity="0.12" />
+            <line x1="40" y1="32" x2="72" y2="128" stroke="#334155" stroke-width="2" opacity="0.45" />
+            <line x1="346" y1="32" x2="378" y2="128" stroke="#334155" stroke-width="2" opacity="0.45" />
+            <rect x="0" y="164" width="600" height="76" fill="#1e293b" />
+            <rect x="0" y="164" width="600" height="4" fill="#334155" />
+          </svg>
+        `;
+        el.storeBgSlot.innerHTML = renderAssetMedia({
+          src: ASSETS.storeBg,
+          alt: '심야 편의점 배경',
+          fallbackHtml: defaultSvg,
+          boxClass: 'store-bg-asset-box',
+          imgClass: 'window-backdrop-img'
+        });
+      }
+
+      function getCustomerTimerLimit(day) {
+        return day === 1 ? 20 : day === 2 ? 17 : 15;
+      }
+
+      function renderCustomer() {
+        const cust = state.queue[state.index];
+        if (!cust) return;
+
+        state.customerTimeMax = getCustomerTimerLimit(state.day);
+        state.customerTimeLeft = state.customerTimeMax;
+
+        el.customerBadge.textContent = `손님 #${state.index + 1} · 연속 정답 ${state.combo}회`;
+        el.trustMeter.textContent = `점장 신뢰도 ${state.trust} / 3`;
+        el.trustMeter.style.color = state.trust <= 1 ? '#fca5a5' : '#f1f5f9';
+
+        // 손님 이미지 (ASSETS.customers에 경로가 있으면 <img>, 없으면 어두운 카드)
+        const custImgSrc = ASSETS.customers[cust.assetKey] || '';
+        el.customerPortraitSlot.innerHTML = renderAssetMedia({
+          src: custImgSrc,
+          alt: cust.speaker,
+          fallbackHtml: createAvatarSVG(cust.appearance, 140),
+          boxClass: 'customer-asset-box',
+          caption: '손님 이미지 미지정'
+        });
+
+        el.customerSpeaker.textContent = cust.speaker;
+        el.customerDialogue.textContent = cust.dialogue;
+
+        // 장바구니 물품
+        const totalWon = cust.items.reduce((acc, it) => acc + it.price, 0);
+        el.basketSummary.textContent = `${cust.items.length}개 · 합계 ${won(totalWon)}`;
+        el.basketGrid.innerHTML = cust.items
+          .map((item) => {
+            const extraClass = item.expiredDate
+              ? 'expired-item'
+              : item.restricted
+                ? 'restricted'
+                : '';
+            const statusLine = item.expiredDate
+              ? `<span class="item-note-danger">유통기한 ${item.expiredDate}</span>`
+              : item.restricted
+                ? `<span class="item-note-warn">성인인증 필수 (19세+)</span>`
+                : `<span>일반 상품</span>`;
+            return `
+              <div class="item-card ${extraClass}">
+                <div class="item-top">
+                  <span class="item-emoji">${item.emoji}</span>
+                  <span class="item-name">${item.name}</span>
+                </div>
+                <div class="item-meta">
+                  <span class="tabular">${won(item.price)}</span>
+                  <span>·</span>
+                  ${statusLine}
+                </div>
+                <div class="barcode-strip"></div>
+              </div>
+            `;
+          })
+          .join('');
+
+        // 신분증 서류 (ASSETS.idPhotos 경로가 있으면 <img>, 없으면 어두운 카드 + 클릭 시 확대)
+        if (cust.idCard && cust.idCard.present) {
+          const id = cust.idCard;
+          const photoSrc = ASSETS.idPhotos[cust.assetKey] || '';
+          el.idCardSlot.innerHTML = `
+            <div class="id-card doc-zoomable" role="button" tabindex="0" aria-label="신분증 확대 보기">
+              <div class="id-header">
+                <span>${id.type} · 대한민국 확인증</span>
+                <span class="zoom-cue">클릭하여 확대</span>
+              </div>
+              <div class="id-body">
+                ${renderAssetMedia({
+                  src: photoSrc,
+                  alt: `${id.name} 신분증 사진`,
+                  fallbackHtml: createAvatarSVG(id.photo, 84),
+                  boxClass: 'id-photo-frame',
+                  caption: '사진 미지정'
+                })}
+                <div class="id-fields">
+                  <div class="id-row">
+                    <span class="id-key">성명</span>
+                    <span class="id-val">${id.name}</span>
+                  </div>
+                  <div class="id-row">
+                    <span class="id-key">주민번호</span>
+                    <span class="id-val tabular">${id.rrnFront}</span>
+                  </div>
+                  <div class="id-row">
+                    <span class="id-key">생년월일</span>
+                    <span class="id-val tabular">${id.birthDate}</span>
+                  </div>
+                  <div class="id-row">
+                    <span class="id-key">유효기간</span>
+                    <span class="id-val tabular">${id.expiry} 까지</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+          const cardEl = el.idCardSlot.querySelector('.doc-zoomable');
+          cardEl.addEventListener('click', () => openDocumentZoom('id'));
+          cardEl.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              openDocumentZoom('id');
+            }
+          });
+        } else {
+          const note = cust.idCard ? cust.idCard.missingNote : '제시된 신분증 없음';
+          el.idCardSlot.innerHTML = `
+            <div class="id-card missing">
+              <div style="font-weight: 700; color: #f1f5f9; margin-bottom: 4px;">제출된 실물 신분증 없음</div>
+              <div style="font-size: 0.82rem;">${note}</div>
+            </div>
+          `;
+        }
+
+        // 영수증/쿠폰 보조 서류 (클릭 시 확대)
+        if (cust.receipt) {
+          el.receiptSlot.innerHTML = `
+            <div class="receipt-card doc-zoomable" role="button" tabindex="0" aria-label="영수증 또는 쿠폰 확대 보기">
+              <div class="receipt-head">
+                <span>${cust.receipt.title}</span>
+                <span class="zoom-cue">클릭하여 확대</span>
+              </div>
+              <div class="receipt-lines">
+                <div class="receipt-line">
+                  <span style="color:#64748b;">발행 일시</span>
+                  <strong class="tabular">${cust.receipt.date}</strong>
+                </div>
+                <div class="receipt-line">
+                  <span style="color:#64748b;">발행 지점</span>
+                  <strong>${cust.receipt.store}</strong>
+                </div>
+                <div class="receipt-line">
+                  <span style="color:#64748b;">상세 내역</span>
+                  <span>${cust.receipt.note}</span>
+                </div>
+              </div>
+            </div>
+          `;
+          const receiptEl = el.receiptSlot.querySelector('.doc-zoomable');
+          receiptEl.addEventListener('click', () => openDocumentZoom('receipt'));
+          receiptEl.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              openDocumentZoom('receipt');
+            }
+          });
+        } else {
+          el.receiptSlot.innerHTML = '';
+        }
+
+        // 이전 피드백 및 도장 초기화
+        el.stampOverlay.classList.remove('active');
+        el.stampOverlay.innerHTML = '';
+        el.feedbackBanner.classList.add('view-hidden');
+        el.zoomModal.classList.add('view-hidden');
+        el.btnApprove.disabled = false;
+        el.btnReject.disabled = false;
+        state.locked = false;
+
+        renderHUD();
+      }
+
+      function openDocumentZoom(docType) {
+        if (state.phase !== 'PLAYING') return;
+        const cust = state.queue[state.index];
+        if (!cust) return;
+
+        if (docType === 'id' && cust.idCard && cust.idCard.present) {
+          const id = cust.idCard;
+          const photoSrc = ASSETS.idPhotos[cust.assetKey] || '';
+          const docImgSrc = ASSETS.documents.idCard || '';
+          el.zoomModalTitle.textContent = `${id.type} 확대 보기`;
+          el.zoomModalBody.innerHTML = `
+            ${docImgSrc.trim() ? renderAssetMedia({
+              src: docImgSrc,
+              alt: `${id.type} 배경 이미지`,
+              fallbackHtml: '<div style="padding:18px;font-size:0.84rem;">기본 서류 카드</div>',
+              boxClass: 'zoom-doc-image-wrap'
+            }) : ''}
+            <div class="id-card zoom-id-card">
+              <div class="id-header">
+                <span>${id.type}</span>
+                <span>대한민국 확인증 · 기준일 ${STORE_TODAY}</span>
+              </div>
+              <div class="zoom-id-body">
+                ${renderAssetMedia({
+                  src: photoSrc,
+                  alt: `${id.name} 신분증 사진 확대`,
+                  fallbackHtml: createAvatarSVG(id.photo, 148),
+                  boxClass: 'zoom-photo-frame',
+                  caption: '사진 미지정'
+                })}
+                <div class="id-fields">
+                  <div class="id-row">
+                    <span class="id-key">성명</span>
+                    <span class="id-val">${id.name}</span>
+                  </div>
+                  <div class="id-row">
+                    <span class="id-key">주민등록번호</span>
+                    <span class="id-val tabular">${id.rrnFront}</span>
+                  </div>
+                  <div class="id-row">
+                    <span class="id-key">표기 생년월일</span>
+                    <span class="id-val tabular">${id.birthDate}</span>
+                  </div>
+                  <div class="id-row">
+                    <span class="id-key">유효기간</span>
+                    <span class="id-val tabular">${id.expiry} 까지</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+          el.zoomModal.classList.remove('view-hidden');
+        } else if (docType === 'receipt' && cust.receipt) {
+          const docImgSrc = ASSETS.documents.receipt || '';
+          el.zoomModalTitle.textContent = `${cust.receipt.title} 확대 보기`;
+          el.zoomModalBody.innerHTML = `
+            ${docImgSrc.trim() ? renderAssetMedia({
+              src: docImgSrc,
+              alt: '영수증 스캔 이미지',
+              fallbackHtml: '<div style="padding:18px;font-size:0.84rem;">기본 영수증 카드</div>',
+              boxClass: 'zoom-doc-image-wrap'
+            }) : ''}
+            <div class="receipt-card zoom-receipt-card">
+              <div class="receipt-head">
+                <span>${cust.receipt.title}</span>
+                <span class="tabular">${cust.receipt.date}</span>
+              </div>
+              <div class="receipt-lines" style="gap: 10px;">
+                <div class="receipt-line">
+                  <span style="color:#64748b;">발행 지점</span>
+                  <strong>${cust.receipt.store}</strong>
+                </div>
+                <div class="receipt-line">
+                  <span style="color:#64748b;">우리 매장명</span>
+                  <strong>별밤24 편의점 (본점)</strong>
+                </div>
+                <div class="receipt-line">
+                  <span style="color:#64748b;">기준 날짜</span>
+                  <strong class="tabular">${STORE_TODAY}</strong>
+                </div>
+                <div class="receipt-line">
+                  <span style="color:#64748b;">상세 내역</span>
+                  <span>${cust.receipt.note}</span>
+                </div>
+              </div>
+            </div>
+          `;
+          el.zoomModal.classList.remove('view-hidden');
+        }
+      }
+
+      /* =====================================================================
+         [1단계 + 3단계 핵심 핸들러] 출근 시작, 판정 처리, 일차 정산
+         ===================================================================== */
+      function startNewGame() {
+        state.day = 1;
+        state.hourlyWage = 10030;
+        state.totalEarnings = 0;
+        state.runCorrectTotal = 0;
+        state.runWrongTotal = 0;
+        state.trust = 3;
+        startShift(1);
+      }
+
+      function startShift(dayNum) {
+        state.phase = 'PLAYING';
+        state.day = dayNum;
+        state.dayEarnings = 0;
+        state.dayPenalty = 0;
+        state.correctCount = 0;
+        state.wrongCount = 0;
+        state.combo = 0;
+        state.queue = makeCustomerPool(dayNum);
+        state.index = 0;
+        state.timeLeft = dayNum === 1 ? 75 : dayNum === 2 ? 85 : 95;
+
+        el.titleView.classList.add('view-hidden');
+        el.summaryModal.classList.add('view-hidden');
+        el.zoomModal.classList.add('view-hidden');
+        el.topRulesBar.classList.remove('view-hidden');
+        el.playView.classList.remove('view-hidden');
+
+        renderStoreBackground();
+        SoundFX.doorbell();
+        renderCustomer();
+
+        if (state.timerId) clearInterval(state.timerId);
+        state.timerId = setInterval(() => {
+          if (state.phase !== 'PLAYING') return;
+          const modalBlocking = !el.codexModal.classList.contains('view-hidden');
+          if (modalBlocking) return;
+
+          state.timeLeft = Math.max(0, state.timeLeft - 1);
+          if (!state.locked) {
+            state.customerTimeLeft = Math.max(0, state.customerTimeLeft - 1);
+          }
+          renderHUD();
+
+          if (state.timeLeft === 0) {
+            finishDay('TIME_UP');
+          } else if (!state.locked && state.customerTimeLeft === 0) {
+            handleCustomerTimeout();
+          }
+        }, 1000);
+      }
+
+      function handleCustomerTimeout() {
+        if (state.phase !== 'PLAYING' || state.locked) return;
+        const cust = state.queue[state.index];
+        if (!cust) return;
+
+        state.locked = true;
+        el.btnApprove.disabled = true;
+        el.btnReject.disabled = true;
+        el.zoomModal.classList.add('view-hidden');
+
+        state.combo = 0;
+        state.wrongCount += 1;
+        state.runWrongTotal += 1;
+        state.trust = Math.max(0, state.trust - 1);
+        const penalty = 3000 + (state.day - 1) * 500;
+        state.dayPenalty += penalty;
+        state.hourlyWage = Math.max(9860, state.hourlyWage - 300);
+        SoundFX.wrong();
+        triggerEdgeGlow('wrong');
+
+        el.playView.classList.remove('shake');
+        void el.playView.offsetWidth;
+        el.playView.classList.add('shake');
+
+        el.feedbackBanner.className = 'feedback-banner wrong';
+        el.feedbackBanner.innerHTML = `
+          <strong>손님 제한 시간 초과! · 벌금 -${won(penalty)} (시급 -₩300 · 신뢰도 -1)</strong>
+          <span>시간 안에 판정하지 못해 손님이 화를 내며 나갔습니다.</span>
+        `;
+        el.feedbackBanner.classList.remove('view-hidden');
+        renderHUD();
+
+        setTimeout(() => {
+          if (state.phase !== 'PLAYING') return;
+          if (state.trust <= 0) {
+            finishDay('FIRED');
+            return;
+          }
+          state.index += 1;
+          if (state.index >= state.queue.length) {
+            finishDay('CLEARED');
+          } else {
+            SoundFX.doorbell();
+            renderCustomer();
+          }
+        }, 1150);
+      }
+
+      function handleDecision(approved) {
+        if (state.phase !== 'PLAYING' || state.locked) return;
+        const cust = state.queue[state.index];
+        if (!cust) return;
+
+        state.locked = true;
+        el.btnApprove.disabled = true;
+        el.btnReject.disabled = true;
+
+        // 도장 애니메이션
+        el.stampOverlay.innerHTML = createStampSVG(approved);
+        el.stampOverlay.classList.add('active');
+
+        // 진상 유형을 마주쳤다면 도감에 기록
+        if (cust.codexCode) {
+          persistSave(cust.codexCode);
+        }
+
+        const isCorrect = approved === cust.isValid;
+        if (isCorrect) {
+          state.combo += 1;
+          state.correctCount += 1;
+          state.runCorrectTotal += 1;
+          const wageGain = 500 + Math.min(state.combo - 1, 4) * 100;
+          state.hourlyWage += wageGain;
+          const earned = Math.round(state.hourlyWage * 0.25);
+          state.dayEarnings += earned;
+          SoundFX.correct();
+          triggerEdgeGlow('correct');
+
+          el.feedbackBanner.className = 'feedback-banner correct';
+          el.feedbackBanner.innerHTML = `
+            <strong>정답입니다! · 시급 +${won(wageGain)} (건당 정산 +${won(earned)})</strong>
+            <span>${cust.reason}</span>
+          `;
+        } else {
+          state.combo = 0;
+          state.wrongCount += 1;
+          state.runWrongTotal += 1;
+          state.trust = Math.max(0, state.trust - 1);
+          const penalty = 3000 + (state.day - 1) * 500;
+          state.dayPenalty += penalty;
+          state.hourlyWage = Math.max(9860, state.hourlyWage - 300);
+          SoundFX.wrong();
+          triggerEdgeGlow('wrong');
+
+          el.playView.classList.remove('shake');
+          void el.playView.offsetWidth;
+          el.playView.classList.add('shake');
+
+          el.feedbackBanner.className = 'feedback-banner wrong';
+          el.feedbackBanner.innerHTML = `
+            <strong>오판했습니다! · 벌금 -${won(penalty)} (시급 -₩300 · 신뢰도 -1)</strong>
+            <span>${cust.reason}</span>
+          `;
+        }
+        el.feedbackBanner.classList.remove('view-hidden');
+        renderHUD();
+
+        setTimeout(() => {
+          if (state.phase !== 'PLAYING') return;
+          if (state.trust <= 0) {
+            finishDay('FIRED');
+            return;
+          }
+          state.index += 1;
+          if (state.index >= state.queue.length) {
+            finishDay('CLEARED');
+          } else {
+            SoundFX.doorbell();
+            renderCustomer();
+          }
+        }, 1150);
+      }
+
+      function finishDay(reason) {
+        if (state.timerId) {
+          clearInterval(state.timerId);
+          state.timerId = null;
+        }
+        state.phase = 'SUMMARY';
+        el.zoomModal.classList.add('view-hidden');
+
+        const speedBonus = reason === 'CLEARED' ? state.timeLeft * 80 : 0;
+        const netDayPay = state.dayEarnings + speedBonus - state.dayPenalty;
+        state.totalEarnings += netDayPay;
+        const isFired = reason === 'FIRED' || (reason === 'TIME_UP' && state.correctCount === 0);
+        const isFinalDay3Clear = !isFired && state.day === 3;
+
+        if (!isFired) {
+          // 무사 퇴근 시 신뢰도 1칸 회복
+          state.trust = Math.min(3, state.trust + 1);
+          SoundFX.dayClear();
+        }
+        persistSave();
+        renderRecords();
+
+        if (isFired) {
+          el.modalTitle.textContent = '근무 해고 통지서';
+        } else if (isFinalDay3Clear) {
+          el.modalTitle.textContent = '별밤24 3일차 최종 정산서';
+        } else {
+          el.modalTitle.textContent = `별밤24 ${state.day}일차 정산서`;
+        }
+
+        el.modalSubtitle.textContent =
+          reason === 'FIRED'
+            ? '점장 신뢰도가 바닥나 심야 알바에서 해고되었습니다.'
+            : isFinalDay3Clear
+              ? 'Day 1~3 심야 수습 근무를 모두 통과하고 최종 정산을 마쳤습니다!'
+              : reason === 'TIME_UP'
+                ? '근무 시간이 종료되어 마감 정산을 진행합니다.'
+                : '오늘 손님을 모두 무사히 응대하고 마감했습니다!';
+
+        const ruleInfo = getDailyRuleInfo(state.day);
+        let extraNoteHtml = '';
+        if (!isFired && isFinalDay3Clear) {
+          extraNoteHtml = `
+            <div class="summary-note final-clear">
+              <strong>3일차 수습 근무 완주 완료!</strong><br />
+              누적 판정: 정답 ${state.runCorrectTotal}건 · 실수 ${state.runWrongTotal}건 · 최종 시급 ${won(state.hourlyWage)}
+            </div>
+          `;
+        } else if (!isFired && ruleInfo.nextPreview) {
+          extraNoteHtml = `
+            <div class="summary-note">
+              <strong>다음 근무 안내:</strong> ${ruleInfo.nextPreview}
+            </div>
+          `;
+        }
+
+        el.modalBody.innerHTML = `
+          <div class="summary-row">
+            <span>오늘 응대 결과</span>
+            <strong class="tabular">정답 ${state.correctCount}건 · 실수 ${state.wrongCount}건</strong>
+          </div>
+          <div class="summary-row">
+            <span>현재 시급</span>
+            <strong class="tabular">${won(state.hourlyWage)}</strong>
+          </div>
+          <div class="summary-row">
+            <span>건당 판매 정산</span>
+            <span class="tabular">+${won(state.dayEarnings)}</span>
+          </div>
+          <div class="summary-row">
+            <span>조기 마감 보너스</span>
+            <span class="tabular">+${won(speedBonus)}</span>
+          </div>
+          <div class="summary-row" style="color: #dc2626;">
+            <span>오판 벌금 공제</span>
+            <span class="tabular">-${won(state.dayPenalty)}</span>
+          </div>
+          <hr class="receipt-divider" />
+          <div class="summary-row total">
+            <span>오늘 순수익</span>
+            <span class="tabular">${won(netDayPay)}</span>
+          </div>
+          <div class="summary-row">
+            <span>총 누적 급여</span>
+            <strong class="tabular">${won(state.totalEarnings)}</strong>
+          </div>
+          ${extraNoteHtml}
+        `;
+
+        if (isFired) {
+          el.modalActions.innerHTML = `
+            <button type="button" class="btn-modal-sub" id="btnToTitle">메인으로</button>
+            <button type="button" class="btn-modal-main" id="btnRetryGame">1일차부터 다시 도전</button>
+          `;
+          document.getElementById('btnToTitle').onclick = backToTitle;
+          document.getElementById('btnRetryGame').onclick = startNewGame;
+        } else if (isFinalDay3Clear) {
+          el.modalActions.innerHTML = `
+            <button type="button" class="btn-modal-sub" id="btnToTitle">메인으로</button>
+            <button type="button" class="btn-modal-sub" id="btnRetryGame">1일차부터 새 근무</button>
+            <button type="button" class="btn-modal-main" id="btnNextDay">연장 근무 (4일차)</button>
+          `;
+          document.getElementById('btnToTitle').onclick = backToTitle;
+          document.getElementById('btnRetryGame').onclick = startNewGame;
+          document.getElementById('btnNextDay').onclick = () => startShift(state.day + 1);
+        } else {
+          const nextLabel = state.day < 3 ? `${state.day + 1}일차 출근 (+1 규칙)` : `${state.day + 1}일차 출근하기`;
+          el.modalActions.innerHTML = `
+            <button type="button" class="btn-modal-sub" id="btnToTitle">메인으로</button>
+            <button type="button" class="btn-modal-main" id="btnNextDay">${nextLabel}</button>
+          `;
+          document.getElementById('btnToTitle').onclick = backToTitle;
+          document.getElementById('btnNextDay').onclick = () => startShift(state.day + 1);
+        }
+
+        el.summaryModal.classList.remove('view-hidden');
+      }
+
+      function backToTitle() {
+        if (state.timerId) {
+          clearInterval(state.timerId);
+          state.timerId = null;
+        }
+        state.phase = 'TITLE';
+        el.summaryModal.classList.add('view-hidden');
+        el.zoomModal.classList.add('view-hidden');
+        el.topRulesBar.classList.add('view-hidden');
+        el.playView.classList.add('view-hidden');
+        el.titleView.classList.remove('view-hidden');
+        renderHUD();
+        renderRecords();
+      }
+
+      function openCodex() {
+        el.codexGrid.innerHTML = CODEX_CATALOG.map((entry) => {
+          const unlocked = state.save.codex.includes(entry.code);
+          return `
+            <div class="codex-item ${unlocked ? '' : 'locked'}">
+              <div class="codex-name">${unlocked ? entry.title : '미발견 진상 유형'}</div>
+              <p class="codex-desc">${unlocked ? entry.desc : '근무 중 이 유형의 손님을 판정하면 도감이 열립니다.'}</p>
+            </div>
+          `;
+        }).join('');
+        el.codexModal.classList.remove('view-hidden');
+      }
+
+      /* =====================================================================
+         [이벤트 바인딩 & 초기화]
+         ===================================================================== */
+      document.getElementById('btnStartShift').addEventListener('click', startNewGame);
+      document.getElementById('btnResetSave').addEventListener('click', () => {
+        localStorage.removeItem(SAVE_KEY);
+        state.save = { bestDay: 0, bestWage: 10030, bestEarnings: 0, codex: [], muted: SoundFX.muted };
+        renderRecords();
+      });
+
+      el.btnReject.addEventListener('click', () => handleDecision(false));
+      el.btnApprove.addEventListener('click', () => handleDecision(true));
+
+      document.getElementById('btnCodex').addEventListener('click', openCodex);
+      document.getElementById('btnCloseCodex').addEventListener('click', () => {
+        el.codexModal.classList.add('view-hidden');
+      });
+      el.codexModal.addEventListener('click', (e) => {
+        if (e.target === el.codexModal) el.codexModal.classList.add('view-hidden');
+      });
+
+      document.getElementById('btnCloseZoom').addEventListener('click', () => {
+        el.zoomModal.classList.add('view-hidden');
+      });
+      el.zoomModal.addEventListener('click', (e) => {
+        if (e.target === el.zoomModal) el.zoomModal.classList.add('view-hidden');
+      });
+
+      el.btnMute.addEventListener('click', () => {
+        SoundFX.muted = !SoundFX.muted;
+        applyMuteUI();
+        persistSave();
+        if (!SoundFX.muted) {
+          SoundFX.tone(660, 0.06, 'sine', 0.05);
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !el.zoomModal.classList.contains('view-hidden')) {
+          el.zoomModal.classList.add('view-hidden');
+          return;
+        }
+        if (
+          state.phase === 'PLAYING' &&
+          !state.locked &&
+          el.codexModal.classList.contains('view-hidden') &&
+          el.zoomModal.classList.contains('view-hidden')
+        ) {
+          if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') {
+            e.preventDefault();
+            handleDecision(false);
+          } else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') {
+            e.preventDefault();
+            handleDecision(true);
+          }
+        }
+      });
+
+      // 초기 로드
+      loadSave();
+      applyMuteUI();
+      renderHUD();
+      renderRecords();
+    </script>
+  </body>
+</html>

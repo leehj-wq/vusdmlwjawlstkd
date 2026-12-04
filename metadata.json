@@ -1,0 +1,6 @@
+{
+  "name": "별밤24: 심야 편의점 진상 판별기",
+  "description": "서류와 물품 속 모순을 찾아 진상 손님을 거절하고 시급을 올리는 단일 index.html 심야 편의점 추리 웹 게임",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
